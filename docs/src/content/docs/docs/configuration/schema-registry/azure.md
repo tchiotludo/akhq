@@ -1,11 +1,31 @@
 # Azure Schema Registry
 
-AKHQ supports deserialization of Avro messages produced to Azure Event Hub using the
+AKHQ supports publishing and consuming Avro messages on Azure Event Hubs using the
 [Azure Schema Registry](https://learn.microsoft.com/en-us/azure/event-hubs/schema-registry-overview).
 
-Currently, Azure Schema Registry support is limited to the deserialization of Avro messages. JSON and Protobuf
-schemas are not supported for this registry type. Also, since Azure Event Hub does not use the record key to store
-schema information, key schema lookup is not supported and will always return `null`.
+The implementation supports Avro values only. JSON and Protobuf schemas are not supported for this registry type. The
+AKHQ schema page can create and update Azure Avro schema versions when the user has the `SCHEMA/CREATE` or
+`SCHEMA/UPDATE` permission.
+Azure Event Hubs does not use a Confluent wire-format prefix, and the record key does not carry schema information.
+
+## Publication flow
+
+The value selected in the existing AKHQ produce form is the schema subject/name, not the Azure schema id. For Azure
+Event Hubs, AKHQ resolves the subject equal to the topic name in the configured schema group and retrieves its latest
+version. It then:
+
+1. converts the JSON value entered in AKHQ into Avro binary using the retrieved schema;
+2. sends the raw Avro binary as the Kafka value;
+3. removes any user-supplied `content-type` header;
+4. adds `content-type: avro/binary+<azureSchemaId>`, where `<azureSchemaId>` is the GUID returned by Azure Schema
+  Registry;
+5. publishes the record to the Event Hub through its Kafka endpoint.
+
+The `azureSchemaId` is never replaced by the visual subject/name. This is the identifier used by Azure to deserialize
+the message later. No Confluent magic byte or four-byte numeric schema id is added to the payload.
+
+Azure key schemas are deliberately rejected. A plain key can still be entered when the Event Hub use case requires
+one, but AKHQ does not serialize that key with an Azure schema.
 
 ## Configuration
 
@@ -43,3 +63,13 @@ akhq:
 The client used to connect to the Azure Schema Registry is authenticated the same way as the Kafka connection
 (`DefaultAzureCredentialBuilder`), so no additional `basic-auth-username` / `basic-auth-password` is required or
 supported for this registry type.
+
+For Azure Event Hubs connections, AKHQ defaults Kafka clients to
+`metadata.cluster.check.enable=false`. Kafka 4.4.0 introduced the KIP-1242 cluster check, which sends cluster and node
+identifiers in follow-up `ApiVersions` requests. Event Hubs currently closes these connections, preventing producers
+from reaching the partition leader. AKHQ applies the workaround to producer, consumer, and admin clients; an explicit
+connection property can override the default if the Event Hubs endpoint supports this check.
+
+Schema deletion remains available from the AKHQ schema page when the user has the `SCHEMA/DELETE` permission. Azure
+schema and schema-version deletion use the Azure Schema Registry REST API.
+

@@ -241,7 +241,7 @@ export const uriDeleteSchema = (clusterId, subject) => {
   return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}`;
 };
 
-export const uriPreferredSchemaForTopic = (clusterId, topicId) => {
+export const uriSchemasForTopic = (clusterId, topicId) => {
   return `${apiUrl}/${clusterId}/schema/topic/${topicId}`;
 };
 
@@ -402,7 +402,7 @@ export default {
   uriConsumerGroupMembers,
   uriSchemaRegistry,
   uriDeleteSchema,
-  uriPreferredSchemaForTopic,
+  uriSchemasForTopic,
   uriSchemaCreate,
   uriConsumerGroupUpdate,
   uriTopicsConfigs,

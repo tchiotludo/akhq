@@ -38,6 +38,9 @@ abstract public class AbstractKafkaWrapper {
     private KafkaModule kafkaModule;
 
     @Inject
+    private AzureEventHubOffsetClient azureEventHubOffsetClient;
+
+    @Inject
     private AuditModule auditModule;
 
     private final Map<String, DescribeClusterResult> cluster = new HashMap<>();
@@ -168,6 +171,10 @@ abstract public class AbstractKafkaWrapper {
                             )
                         )
                         .collect(Collectors.toList());
+
+                    if (kafkaModule.isAzureEventHub(clusterId)) {
+                        return azureEventHubOffsetClient.getOffsets(clusterId, collect);
+                    }
 
                     Map<TopicPartition, Long> startOffsetsToSearch = collect.stream().map(p ->
                         new AbstractMap.SimpleEntry<>(p, 0L))

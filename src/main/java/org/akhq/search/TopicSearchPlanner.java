@@ -4,6 +4,7 @@ import jakarta.inject.Singleton;
 import org.akhq.models.Partition;
 import org.akhq.models.Topic;
 import org.akhq.repositories.RecordRepository;
+import org.akhq.modules.AzureEventHubOffsetClient;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
 import org.apache.kafka.common.TopicPartition;
@@ -25,13 +26,25 @@ public class TopicSearchPlanner {
      * and ends at the end timestamp or the partition end.
      */
     public PartitionRangePlan planOldest(Topic topic, RecordRepository.Options options, KafkaConsumer<byte[], byte[]> consumer) {
-        Map<TopicPartition, Long> starts = getFirstOffsets(topic, options, consumer);
+        return planOldest(topic, options, consumer, null);
+    }
+
+    public PartitionRangePlan planOldest(
+        Topic topic,
+        RecordRepository.Options options,
+        KafkaConsumer<byte[], byte[]> consumer,
+        AzureEventHubOffsetClient azureOffsetClient
+    ) {
+        Map<TopicPartition, Long> starts = getFirstOffsets(topic, options, consumer, azureOffsetClient);
         starts.replaceAll((tp, first) -> {
             Long after = options.getAfter().get(tp.partition());
             return after == null ? first : Math.max(first, after + 1);
         });
 
-        return new PartitionRangePlan(buildPartitionRanges(starts, resolveRangeEnds(options, consumer, starts.keySet())));
+        return new PartitionRangePlan(buildPartitionRanges(
+            starts,
+            resolveRangeEnds(topic, options, consumer, starts.keySet(), azureOffsetClient)
+        ));
     }
 
     /**
@@ -41,8 +54,17 @@ public class TopicSearchPlanner {
      * backward in windows.
      */
     public PartitionRangePlan planNewest(Topic topic, RecordRepository.Options options, KafkaConsumer<byte[], byte[]> consumer) {
-        Map<TopicPartition, Long> starts = getFirstOffsets(topic, options, consumer);
-        Map<TopicPartition, Long> ends = resolveRangeEnds(options, consumer, starts.keySet());
+        return planNewest(topic, options, consumer, null);
+    }
+
+    public PartitionRangePlan planNewest(
+        Topic topic,
+        RecordRepository.Options options,
+        KafkaConsumer<byte[], byte[]> consumer,
+        AzureEventHubOffsetClient azureOffsetClient
+    ) {
+        Map<TopicPartition, Long> starts = getFirstOffsets(topic, options, consumer, azureOffsetClient);
+        Map<TopicPartition, Long> ends = resolveRangeEnds(topic, options, consumer, starts.keySet(), azureOffsetClient);
         ends.replaceAll((tp, end) -> {
             Long after = options.getAfter().get(tp.partition());
             return after == null ? end : Math.min(end, after);
@@ -56,15 +78,28 @@ public class TopicSearchPlanner {
      * if set, otherwise the partition end.
      */
     private Map<TopicPartition, Long> resolveRangeEnds(
+        Topic topic,
         RecordRepository.Options options,
         KafkaConsumer<byte[], byte[]> consumer,
-        Set<TopicPartition> partitions
+        Set<TopicPartition> partitions,
+        AzureEventHubOffsetClient azureOffsetClient
     ) {
         if (partitions.isEmpty()) {
             return new HashMap<>();
         }
 
+        Map<TopicPartition, Long> topicEnds = topic.getPartitions().stream()
+            .collect(Collectors.toMap(
+                partition -> new TopicPartition(partition.getTopic(), partition.getId()),
+                Partition::getLastOffset
+            ));
+
         if (options.getEndTimestamp() == null) {
+            if (azureOffsetClient != null) {
+                return partitions.stream()
+                    .filter(topicEnds::containsKey)
+                    .collect(Collectors.toMap(Function.identity(), topicEnds::get));
+            }
             return new HashMap<>(consumer.endOffsets(partitions));
         }
 
@@ -74,20 +109,34 @@ public class TopicSearchPlanner {
             ? Long.MAX_VALUE
             : options.getEndTimestamp() + 1;
         Map<TopicPartition, Long> ends = new HashMap<>();
-        consumer.offsetsForTimes(partitions.stream()
-                .collect(Collectors.toMap(Function.identity(), ignored -> exclusiveTimestamp)))
-            .forEach((tp, offsetAndTimestamp) -> {
-                if (offsetAndTimestamp != null) {
-                    ends.put(tp, offsetAndTimestamp.offset());
-                }
-            });
+        if (azureOffsetClient != null) {
+            ends.putAll(azureOffsetClient.getOffsetsAtOrAfterTimestamp(
+                options.getClusterId(),
+                List.copyOf(partitions),
+                exclusiveTimestamp
+            ));
+        } else {
+            consumer.offsetsForTimes(partitions.stream()
+                    .collect(Collectors.toMap(Function.identity(), ignored -> exclusiveTimestamp)))
+                .forEach((tp, offsetAndTimestamp) -> {
+                    if (offsetAndTimestamp != null) {
+                        ends.put(tp, offsetAndTimestamp.offset());
+                    }
+                });
+        }
 
         // No record after endTimestamp: the range goes up to the partition end.
         Set<TopicPartition> unresolved = partitions.stream()
             .filter(tp -> !ends.containsKey(tp))
             .collect(Collectors.toSet());
         if (!unresolved.isEmpty()) {
-            ends.putAll(consumer.endOffsets(unresolved));
+            if (azureOffsetClient != null) {
+                unresolved.stream()
+                    .filter(topicEnds::containsKey)
+                    .forEach(tp -> ends.put(tp, topicEnds.get(tp)));
+            } else {
+                ends.putAll(consumer.endOffsets(unresolved));
+            }
         }
 
         return ends;
@@ -100,7 +149,8 @@ public class TopicSearchPlanner {
     private Map<TopicPartition, Long> getFirstOffsets(
         Topic topic,
         RecordRepository.Options options,
-        KafkaConsumer<byte[], byte[]> consumer
+        KafkaConsumer<byte[], byte[]> consumer,
+        AzureEventHubOffsetClient azureOffsetClient
     ) {
         List<Partition> partitions = topic.getPartitions().stream()
             .filter(partition -> options.getPartition() == null || partition.getId() == options.getPartition())
@@ -113,16 +163,24 @@ public class TopicSearchPlanner {
             return result;
         }
 
-        Map<TopicPartition, OffsetAndTimestamp> timestampOffsets = consumer.offsetsForTimes(partitions.stream()
-            .collect(Collectors.toMap(
-                partition -> new TopicPartition(partition.getTopic(), partition.getId()),
-                ignored -> options.getTimestamp()
-            )));
-        timestampOffsets.forEach((tp, offset) -> {
-            if (offset != null) {
-                result.put(tp, offset.offset());
-            }
-        });
+        List<TopicPartition> topicPartitions = partitions.stream()
+            .map(partition -> new TopicPartition(partition.getTopic(), partition.getId()))
+            .toList();
+        if (azureOffsetClient != null) {
+            result.putAll(azureOffsetClient.getOffsetsAtOrAfterTimestamp(
+                options.getClusterId(),
+                topicPartitions,
+                options.getTimestamp()
+            ));
+        } else {
+            Map<TopicPartition, OffsetAndTimestamp> timestampOffsets = consumer.offsetsForTimes(topicPartitions.stream()
+                .collect(Collectors.toMap(Function.identity(), ignored -> options.getTimestamp())));
+            timestampOffsets.forEach((tp, offset) -> {
+                if (offset != null) {
+                    result.put(tp, offset.offset());
+                }
+            });
+        }
         return result;
     }
 

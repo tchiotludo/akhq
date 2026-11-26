@@ -35,9 +35,7 @@ public class KafkaOAuth2AuthenticateCallbackHandler implements AuthenticateCallb
     private TokenRequestContext buildTokenRequestContext(Map<String, ?> configs) {
         URI uri = buildEventHubsServerUri(configs);
         String tokenAudience = buildTokenAudience(uri);
-        TokenRequestContext request = new TokenRequestContext();
-        request.addScopes(tokenAudience);
-        return request;
+        return new TokenRequestContext().addScopes(tokenAudience);
     }
 
     private URI buildEventHubsServerUri(Map<String, ?> configs) {

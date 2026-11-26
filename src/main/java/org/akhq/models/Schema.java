@@ -69,6 +69,7 @@ public class Schema {
         this.subject = subject;
         this.version = version;
         this.compatibilityLevel = Config.CompatibilityLevelConfig.NONE;
+        this.schemaType = AvroSchema.TYPE;
         this.avroSchema = avroSchema;
         this.schema = schema;
     }

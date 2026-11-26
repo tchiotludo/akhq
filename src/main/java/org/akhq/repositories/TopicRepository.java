@@ -5,14 +5,19 @@ import io.micronaut.context.annotation.Value;
 import io.micronaut.retry.annotation.Retryable;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.admin.TopicListing;
+import org.akhq.configs.Connection;
+import org.akhq.configs.SchemaRegistryType;
 import org.akhq.models.Partition;
 import org.akhq.models.Topic;
 import org.akhq.modules.AbstractKafkaWrapper;
+import org.akhq.modules.AzureEventHubManagementClient;
+import org.akhq.modules.KafkaModule;
 import org.akhq.utils.PagedList;
 import org.akhq.utils.Pagination;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
@@ -22,6 +27,12 @@ import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 public class TopicRepository extends AbstractRepository {
     @Inject
     private AbstractKafkaWrapper kafkaWrapper;
+
+    @Inject
+    private KafkaModule kafkaModule;
+
+    @Inject
+    private AzureEventHubManagementClient azureEventHubManagementClient;
 
     @Inject
     private LogDirRepository logDirRepository;
@@ -146,7 +157,21 @@ public class TopicRepository extends AbstractRepository {
     }
 
     public void create(String clusterId, String name, int partitions, short replicationFactor, List<org.akhq.models.Config> configs) throws ExecutionException, InterruptedException {
+        if (isAzureRegistry(clusterId)) {
+            try {
+                azureEventHubManagementClient.createEventHub(clusterId, name, partitions, configs);
+            } catch (IOException exception) {
+                throw new IllegalArgumentException(exception.getMessage(), exception);
+            }
+            checkIfTopicExists(clusterId, name);
+            return;
+        }
         kafkaWrapper.createTopics(clusterId, name, partitions, replicationFactor, configs);
+    }
+
+    private boolean isAzureRegistry(String clusterId) {
+        Connection.SchemaRegistry schemaRegistry = kafkaModule.getConnection(clusterId).getSchemaRegistry();
+        return schemaRegistry != null && schemaRegistry.getType() == SchemaRegistryType.AZURE;
     }
 
     public void delete(String clusterId, String name) throws ExecutionException, InterruptedException {

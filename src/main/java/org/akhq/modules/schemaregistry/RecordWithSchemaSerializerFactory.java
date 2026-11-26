@@ -19,6 +19,20 @@ import lombok.extern.slf4j.Slf4j;
 public class RecordWithSchemaSerializerFactory {
     private final KafkaModule kafkaModule;
 
+    public SchemaSerializer createSerializer(String clusterId, org.akhq.models.Schema schema) {
+        SchemaRegistryType schemaRegistryType = getSchemaRegistryType(clusterId);
+        if (schemaRegistryType == SchemaRegistryType.AZURE) {
+            if (schema.getAvroSchema() == null) {
+                throw new IllegalStateException("Azure schema '" + schema.getSubject() + "' is not an Avro schema");
+            }
+            return new AzureAvroSerializer(schema.getAvroSchema());
+        }
+        if (schema.getId() == null) {
+            throw new IllegalStateException("Schema '" + schema.getSubject() + "' has no registry id");
+        }
+        return createSerializer(clusterId, schema.getId());
+    }
+
     public SchemaSerializer createSerializer(String clusterId, int schemaId) {
         ParsedSchema parsedSchema = retrieveSchema(clusterId, schemaId);
         SchemaRegistryType schemaRegistryType = getSchemaRegistryType(clusterId);

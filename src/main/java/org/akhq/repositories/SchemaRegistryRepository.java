@@ -3,7 +3,9 @@ package org.akhq.repositories;
 import com.amazonaws.services.schemaregistry.deserializers.GlueSchemaRegistryKafkaDeserializer;
 import com.amazonaws.services.schemaregistry.utils.AWSSchemaRegistryConstants;
 import com.amazonaws.services.schemaregistry.utils.AvroRecordType;
+import com.azure.core.exception.ResourceNotFoundException;
 import com.azure.data.schemaregistry.SchemaRegistryClient;
+import com.azure.data.schemaregistry.models.SchemaFormat;
 import com.azure.data.schemaregistry.models.SchemaProperties;
 import com.azure.data.schemaregistry.models.SchemaRegistrySchema;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -28,6 +30,7 @@ import org.akhq.models.audit.SchemaAuditEvent;
 import org.akhq.modules.AuditModule;
 import org.akhq.modules.KafkaModule;
 import org.akhq.modules.schemaregistry.AzureSchemaRegistryDeserializer;
+import org.akhq.modules.schemaregistry.AzureSchemaRegistryRestClient;
 import org.akhq.utils.PagedList;
 import org.akhq.utils.Pagination;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -53,7 +56,9 @@ public class SchemaRegistryRepository extends AbstractRepository {
     private final Map<String, Deserializer> kafkaJsonDeserializers = new HashMap<>();
     private final Map<String, Deserializer> kafkaProtoDeserializers = new HashMap<>();
     private final Map<String, Deserializer> awsGlueKafkaDeserializers = new HashMap<>();
-    private final Map<String, Integer> azureSchemaProperties = new HashMap<>();
+
+    @Inject
+    private AzureSchemaRegistryRestClient azureSchemaRegistryRestClient;
 
 
     public PagedList<Schema> list(String clusterId, Pagination pagination, Optional<String> search, List<String> filters) throws IOException, RestClientException, ExecutionException, InterruptedException {
@@ -99,6 +104,9 @@ public class SchemaRegistryRepository extends AbstractRepository {
     }
 
     public List<String> all(String clusterId, Optional<String> search, List<String> filters) throws IOException, RestClientException {
+        if (isAzureRegistry(clusterId)) {
+            return allAzureSubjects(clusterId, search, filters);
+        }
         Optional<RestService> maybeRegistryRestClient = Optional.ofNullable(kafkaModule
             .getRegistryRestClient(clusterId));
         if (maybeRegistryRestClient.isEmpty()) {
@@ -112,7 +120,27 @@ public class SchemaRegistryRepository extends AbstractRepository {
             .collect(Collectors.toList());
     }
 
+    private List<String> allAzureSubjects(String clusterId, Optional<String> search, List<String> filters)
+        throws IOException, RestClientException {
+        return azureSchemaRegistryRestClient
+            .listSchemas(clusterId, this.kafkaModule.getAzureGroupeName(clusterId))
+            .stream()
+            .filter(subject -> isSearchMatch(search, subject) && isMatchRegex(filters, subject))
+            .distinct()
+            .sorted(Comparator.comparing(String::toLowerCase))
+            .collect(Collectors.toList());
+    }
+
     public boolean exist(String clusterId, String subject) throws IOException, RestClientException {
+        if (isAzureRegistry(clusterId)) {
+            try {
+                getLatestVersion(clusterId, subject);
+                return true;
+            } catch (ResourceNotFoundException exception) {
+                return false;
+            }
+        }
+
         boolean found = false;
 
         try {
@@ -128,23 +156,70 @@ public class SchemaRegistryRepository extends AbstractRepository {
     }
 
     private boolean isAzureRegistry(String clusterId) {
-        if (!this.kafkaAvroDeserializers.containsKey(clusterId)) {
-            return false;
-        } else {
-            return this.kafkaAvroDeserializers.get(clusterId) instanceof AzureSchemaRegistryDeserializer;
+        Connection.SchemaRegistry schemaRegistry = this.kafkaModule.getConnection(clusterId).getSchemaRegistry();
+        return schemaRegistry != null && schemaRegistry.getType() == SchemaRegistryType.AZURE;
+    }
+
+    private List<Schema> getAzureSchemaVersions(String clusterId, String subject) {
+        String groupName = this.kafkaModule.getAzureGroupeName(clusterId);
+        List<Schema> schemas = new ArrayList<>();
+
+        try {
+            for (Integer version : azureSchemaRegistryRestClient.listSchemaVersions(clusterId, groupName, subject)) {
+                schemas.add(getAzureSchemaVersion(clusterId, groupName, subject, version));
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Unable to retrieve Azure schema versions for '" + subject + "'", exception);
         }
+
+        if (schemas.isEmpty()) {
+            throw new ResourceNotFoundException("Azure schema '" + subject + "' has no versions", null);
+        }
+        return schemas;
+    }
+
+    private Schema getAzureSchemaVersion(String clusterId, String groupName, String subject, int version) throws IOException {
+        AzureSchemaRegistryRestClient.SchemaVersion schemaVersion = azureSchemaRegistryRestClient.getSchemaVersion(
+            clusterId,
+            groupName,
+            subject,
+            version
+        );
+        if (!schemaVersion.isAvro()) {
+            throw new IllegalArgumentException("Azure schema '" + subject + "' is not an Avro schema");
+        }
+        org.apache.avro.Schema schemaAvro = new org.apache.avro.Schema.Parser().parse(schemaVersion.definition());
+        return new Schema(
+            schemaVersion.id(),
+            subject,
+            schemaVersion.version(),
+            schemaAvro,
+            schemaVersion.definition()
+        );
     }
 
     public List<Schema> getSubjectsBySchemaId(String clusterId, String id) throws IOException, RestClientException {
         //check if schema registry is Azure Event Hub
         if (isAzureRegistry(clusterId)) {
-            SchemaRegistryClient clienAzure = this.kafkaModule.getAzureSchemaRegistryClient(clusterId);
-            SchemaProperties schemaProperties = clienAzure.getSchema(id).getProperties();
-            if (!azureSchemaProperties.containsKey(schemaProperties.getName())) {
-                azureSchemaProperties.put(schemaProperties.getName(), schemaProperties.getVersion());
+            SchemaRegistrySchema schemaAzure = this.kafkaModule.getAzureSchemaRegistryClient(clusterId).getSchema(id);
+            SchemaProperties schemaProperties = schemaAzure.getProperties();
+            if (schemaProperties.getFormat() != SchemaFormat.AVRO) {
+                throw new IllegalArgumentException("Azure schema '" + schemaProperties.getName() + "' is not an Avro schema");
             }
-            Schema schema = new Schema(id, schemaProperties.getName(), schemaProperties.getVersion());
+            org.apache.avro.Schema schemaAvro = new org.apache.avro.Schema.Parser().parse(schemaAzure.getDefinition());
+            Schema schema = new Schema(
+                id,
+                schemaProperties.getName(),
+                schemaProperties.getVersion(),
+                schemaAvro,
+                schemaAzure.getDefinition()
+            );
             return List.of(schema);
+        }
+
+        int schemaIdInt = Integer.parseInt(id);
+        if (schemaIdInt < 0) {
+            throw new IllegalArgumentException("Schema id must not be negative");
         }
 
         Optional<RestService> maybeRegistryRestClient = Optional.ofNullable(kafkaModule
@@ -152,7 +227,6 @@ public class SchemaRegistryRepository extends AbstractRepository {
         if (maybeRegistryRestClient.isEmpty()) {
             return List.of();
         }
-        int schemaIdInt = Integer.parseInt(id);
         return maybeRegistryRestClient.get()
             .getAllVersionsById(schemaIdInt)
             .stream()
@@ -174,12 +248,12 @@ public class SchemaRegistryRepository extends AbstractRepository {
 
     public Schema getLatestVersion(String clusterId, String subject) throws IOException, RestClientException {
         if (isAzureRegistry(clusterId)) {
-            int lastversion = azureSchemaProperties.getOrDefault(subject, 1);
-            SchemaRegistryClient clientAzure = this.kafkaModule.getAzureSchemaRegistryClient(clusterId);
-            String groupeName = this.kafkaModule.getAzureGroupeName(clusterId);
-            SchemaRegistrySchema schemaAzure = clientAzure.getSchema(groupeName, subject, lastversion);
-            org.apache.avro.Schema schemaAvro = new org.apache.avro.Schema.Parser().parse(schemaAzure.getDefinition());
-            return new Schema(schemaAzure.getProperties().getId(), subject, schemaAzure.getProperties().getVersion(), schemaAvro, schemaAzure.getDefinition());
+            String groupName = this.kafkaModule.getAzureGroupeName(clusterId);
+            List<Integer> versions = azureSchemaRegistryRestClient.listSchemaVersions(clusterId, groupName, subject);
+            if (versions.isEmpty()) {
+                throw new ResourceNotFoundException("Azure schema '" + subject + "' has no versions", null);
+            }
+            return getAzureSchemaVersion(clusterId, groupName, subject, Collections.max(versions));
         }
         io.confluent.kafka.schemaregistry.client.rest.entities.Schema latestVersion = this.kafkaModule
             .getRegistryRestClient(clusterId)
@@ -192,7 +266,7 @@ public class SchemaRegistryRepository extends AbstractRepository {
 
     public List<Schema> getAllVersions(String clusterId, String subject) throws IOException, RestClientException {
         if (isAzureRegistry(clusterId)) {
-            return List.of(getLatestVersion(clusterId, subject));
+            return getAzureSchemaVersions(clusterId, subject);
         }
         Schema.Config config = this.getConfig(clusterId, subject);
         return this.kafkaModule
@@ -240,6 +314,10 @@ public class SchemaRegistryRepository extends AbstractRepository {
     }
 
     public Schema register(String clusterId, String subject, String type, String schema, List<SchemaReference> references) throws IOException, RestClientException {
+        if (isAzureRegistry(clusterId)) {
+            return registerAzureSchema(clusterId, subject, type, schema, references);
+        }
+
         RegisterSchemaResponse registerSchemaResponse = this.kafkaModule
             .getRegistryRestClient(clusterId)
             .registerSchema(schema, type != null ? type : "AVRO", references, subject);
@@ -255,7 +333,54 @@ public class SchemaRegistryRepository extends AbstractRepository {
         return latestVersion;
     }
 
+    private Schema registerAzureSchema(String clusterId, String subject, String type, String schema, List<SchemaReference> references) {
+        if (type != null && !"AVRO".equalsIgnoreCase(type)) {
+            throw new IllegalArgumentException("Azure Schema Registry supports only AVRO schemas");
+        }
+        if (references != null && !references.isEmpty()) {
+            throw new IllegalArgumentException("Azure Schema Registry does not support schema references");
+        }
+        SchemaRegistryClient clientAzure = this.kafkaModule.getAzureSchemaRegistryClient(clusterId);
+        String groupName = this.kafkaModule.getAzureGroupeName(clusterId);
+        SchemaProperties registeredProperties = clientAzure.registerSchema(
+            groupName,
+            subject,
+            schema,
+            SchemaFormat.AVRO
+        );
+        org.apache.avro.Schema avroSchema = new org.apache.avro.Schema.Parser().parse(schema);
+
+        Schema registered = new Schema(
+            registeredProperties.getId(),
+            subject,
+            registeredProperties.getVersion(),
+            avroSchema,
+            schema
+        );
+        auditModule.save(SchemaAuditEvent.createOrUpdateSchema(
+            clusterId,
+            subject,
+            null,
+            registeredProperties.getVersion()
+        ));
+        return registered;
+    }
+
     public int delete(String clusterId, String subject) throws IOException, RestClientException {
+        if (isAzureRegistry(clusterId)) {
+            try {
+                azureSchemaRegistryRestClient.deleteSchema(
+                    clusterId,
+                    this.kafkaModule.getAzureGroupeName(clusterId),
+                    subject
+                );
+            } catch (IOException exception) {
+                throw new IllegalStateException("Unable to delete Azure schema '" + subject + "'", exception);
+            }
+            auditModule.save(SchemaAuditEvent.deleteSchema(clusterId, subject, null));
+            return 0;
+        }
+
         List<Integer> list = this.kafkaModule
             .getRegistryRestClient(clusterId)
             .deleteSubject(new HashMap<>(), subject);
@@ -270,6 +395,21 @@ public class SchemaRegistryRepository extends AbstractRepository {
     }
 
     public int deleteVersion(String clusterId, String subject, int version) throws IOException, RestClientException {
+        if (isAzureRegistry(clusterId)) {
+            try {
+                azureSchemaRegistryRestClient.deleteSchemaVersion(
+                    clusterId,
+                    this.kafkaModule.getAzureGroupeName(clusterId),
+                    subject,
+                    version
+                );
+            } catch (IOException exception) {
+                throw new IllegalStateException("Unable to delete Azure schema '" + subject + "' version " + version, exception);
+            }
+            auditModule.save(SchemaAuditEvent.deleteSchema(clusterId, subject, null));
+            return version;
+        }
+
         var deletedVersion = this.kafkaModule.getRegistryRestClient(clusterId)
             .deleteSchemaVersion(new HashMap<>(), subject, String.valueOf(version));
         auditModule.save(SchemaAuditEvent.deleteSchema(clusterId, subject, deletedVersion));

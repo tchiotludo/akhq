@@ -7,6 +7,7 @@ import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.*;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.annotation.Nullable;
+import org.akhq.configs.SchemaRegistryType;
 import org.akhq.configs.security.Role;
 import org.akhq.middlewares.SchemaComparator;
 import org.akhq.models.Schema;
@@ -79,7 +80,7 @@ public class SchemaController extends AbstractController {
     }
 
     @Get("api/{cluster}/schema/topic/{topic}")
-    @Operation(tags = {"schema registry"}, summary = "List all preferred schemas for a topic")
+    @Operation(tags = {"schema registry"}, summary = "List schemas available for a topic")
     public TopicSchema listSchemaForTopic(
         HttpRequest<?> request,
         String cluster,
@@ -90,12 +91,16 @@ public class SchemaController extends AbstractController {
         List<Schema> schemas = this.schemaRepository.listAll(cluster, Optional.empty(), List.of());
 
         return new TopicSchema(
-            schemas.stream()
-                .sorted(new SchemaComparator(topic, true))
-                .collect(Collectors.toList()),
-            schemas.stream()
-                .sorted(new SchemaComparator(topic, false))
-                .collect(Collectors.toList())
+            this.schemaRepository.getSchemaRegistryType(cluster) == SchemaRegistryType.AZURE
+                ? List.of()
+                : schemas.stream()
+                    .sorted(new SchemaComparator(topic, true))
+                    .collect(Collectors.toList()),
+            this.schemaRepository.getSchemaRegistryType(cluster) == SchemaRegistryType.AZURE
+                ? schemas
+                : schemas.stream()
+                    .sorted(new SchemaComparator(topic, false))
+                    .collect(Collectors.toList())
         );
     }
 
@@ -144,7 +149,8 @@ public class SchemaController extends AbstractController {
     private Schema registerSchema(String cluster, @Body Schema schema) throws IOException, RestClientException {
         Schema register = this.schemaRepository.register(cluster, schema.getSubject(), schema.getSchemaType(), schema.getSchema(), schema.getReferences());
 
-        if (schema.getCompatibilityLevel() != null) {
+        if (schema.getCompatibilityLevel() != null
+            && this.schemaRepository.getSchemaRegistryType(cluster) != SchemaRegistryType.AZURE) {
             this.schemaRepository.updateConfig(
                 cluster,
                 schema.getSubject(),

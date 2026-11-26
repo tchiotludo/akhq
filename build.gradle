@@ -166,6 +166,8 @@ dependencies {
     // azure schema registry
     implementation ("com.azure:azure-data-schemaregistry:1.5.11")
     implementation ("com.azure:azure-identity:1.18.3")
+    implementation ("com.azure:azure-messaging-eventhubs:5.21.3")
+    implementation ("com.azure.resourcemanager:azure-resourcemanager-eventhubs:2.53.11")
 
     // jackson-module-scala
     implementation("com.fasterxml.jackson.module:jackson-module-scala_2.13:2.23.0")
