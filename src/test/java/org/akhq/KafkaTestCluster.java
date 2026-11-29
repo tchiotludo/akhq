@@ -13,7 +13,10 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.AlterConfigOp;
 import org.apache.kafka.clients.admin.ConfigEntry;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.KafkaShareConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.acl.AccessControlEntry;
@@ -57,16 +60,19 @@ public class KafkaTestCluster implements Runnable {
     public static final String TOPIC_AUDIT = "audit";
     public static final String TOPIC_INTERLEAVED = "interleaved";
 
-    public static final int TOPIC_ALL_COUNT = 25;
+    public static final int TOPIC_ALL_COUNT = 26;
     public static final int TOPIC_HIDE_INTERNAL_COUNT = 15;
     public static final int TOPIC_HIDE_INTERNAL_STREAM_COUNT = 13;
-    public static final int TOPIC_HIDE_STREAM_COUNT = 23;
+    public static final int TOPIC_HIDE_STREAM_COUNT = 24;
 
     // Number of records per partition in TOPIC_INTERLEAVED (3 partitions).
     public static final int TOPIC_INTERLEAVED_PER_PARTITION = 60;
     public static final int CONSUMER_GROUP_COUNT = 6;
 
     public static final String CONSUMER_STREAM_TEST = "stream-test-example";
+
+    public static final String SHARE_GROUP = "share-group";
+    public static final int SHARE_GROUP_COUNT = 1;
 
     private SingleNodeKafkaCluster kafkaCluster;
     private KafkaTestUtils testUtils;
@@ -303,6 +309,34 @@ public class KafkaTestCluster implements Runnable {
             consumer.close();
         }
         log.debug("Consumers created");
+
+        // share group, reading from the earliest offset so that it has lag on the topic
+        testUtils.getAdminClient().incrementalAlterConfigs(ImmutableMap.of(
+            new ConfigResource(ConfigResource.Type.GROUP, SHARE_GROUP),
+            List.of(new AlterConfigOp(new ConfigEntry("share.auto.offset.reset", "earliest"), AlterConfigOp.OpType.SET))
+        )).all().get();
+
+        Properties shareProperties = new Properties();
+        shareProperties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, this.connectionString.getKafka());
+        shareProperties.put(ConsumerConfig.GROUP_ID_CONFIG, SHARE_GROUP);
+        shareProperties.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 10);
+        // without it, a poll can return the whole record batch and leave no lag
+        shareProperties.put(ConsumerConfig.SHARE_ACQUIRE_MODE_CONFIG, "record_limit");
+
+        try (KafkaShareConsumer<String, String> shareConsumer = new KafkaShareConsumer<>(shareProperties, new StringDeserializer(), new StringDeserializer())) {
+            shareConsumer.subscribe(Collections.singletonList(KafkaTestCluster.TOPIC_RANDOM));
+
+            // the first polls return nothing while the consumer joins the group
+            ConsumerRecords<String, String> records = ConsumerRecords.empty();
+            for (int attempt = 0; attempt < 30 && records.isEmpty(); attempt++) {
+                records = shareConsumer.poll(Duration.ofMillis(1000));
+            }
+
+            if (records.isEmpty()) {
+                throw new IllegalStateException("Share group " + SHARE_GROUP + " received no records");
+            }
+        }
+        log.debug("Share group created");
 
         // acls
         List<AclBinding> bindings = new ArrayList<>();

@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
         @Tag(name = "topic", description = "Kafka Topic api"),
         @Tag(name = "topic data", description = "Kafka Topic data api"),
         @Tag(name = "consumer group", description = "Kafka Consumer group api"),
+        @Tag(name = "share group", description = "Kafka Share group api"),
         @Tag(name = "schema registry", description = "Kafka Schema registry api"),
         @Tag(name = "connect", description = "Kafka Connect api"),
         @Tag(name = "acls", description = "Kafka Acls api"),
