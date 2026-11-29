@@ -14,6 +14,7 @@ import org.akhq.clients.connect.dto.*;
 import org.akhq.clients.connect.error.ConnectBadRequestException;
 import org.akhq.clients.connect.error.ConnectConflictException;
 import org.akhq.clients.connect.error.ConnectNotFoundException;
+import org.akhq.clients.connect.error.ConnectRebalanceException;
 import org.akhq.clients.connect.error.ConnectRestException;
 
 import java.net.MalformedURLException;
@@ -26,6 +27,8 @@ import java.util.*;
  */
 @Slf4j
 public class KafkaConnectApiClient {
+
+    private static final String REBALANCE_EXPECTED = "rebalance is expected";
 
     private final BlockingHttpClient httpClient;
     private final URI baseUri;
@@ -247,6 +250,12 @@ public class KafkaConnectApiClient {
 
     private RuntimeException mapException(HttpClientResponseException e) {
         String body = e.getResponse().getBody(String.class).orElse(e.getMessage());
+
+        // Kafka Connect answers 500 when a rebalance caused by a previous change is still pending
+        if (e.getStatus().getCode() == 500 && body != null && body.contains(REBALANCE_EXPECTED)) {
+            return new ConnectRebalanceException("Kafka Connect returned HTTP 500: " + body, e);
+        }
+
         return switch (e.getStatus().getCode()) {
             case 400 -> new ConnectBadRequestException(body);
             case 404 -> new ConnectNotFoundException(body);
