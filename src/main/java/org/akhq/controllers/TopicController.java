@@ -290,6 +290,7 @@ public class TopicController extends AbstractController {
                                       Optional<TopicRepository.TopicGroupsListView> groupsListView)
         throws ExecutionException, InterruptedException {
         checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, topicName, Role.Resource.TOPIC, Role.Action.READ);
 
         return groupsListView.isPresent() && TopicRepository.TopicGroupsListView.HIDE_EMPTY.equals(groupsListView.get())
             ? this.consumerGroupRepository.findActiveByTopic(cluster, topicName, buildUserBasedResourceFilters(cluster))
