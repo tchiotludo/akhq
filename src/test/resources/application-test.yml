@@ -99,6 +99,9 @@ akhq:
       topic-data-admin:
         - resources: [ "TOPIC", "TOPIC_DATA" ]
           actions: [ "READ", "CREATE", "DELETE" ]
+      topic-data-create:
+        - resources: [ "TOPIC_DATA" ]
+          actions: [ "CREATE" ]
       schema-delete:
         - resources: [ "SCHEMA" ]
           actions: [ "DELETE_VERSION" ]
@@ -128,6 +131,11 @@ akhq:
           patterns: [ "test-operator.*" ]
         - role: topic-data-admin
           patterns: [ "test-operator.*" ]
+      copy-writer:
+        - role: topic-data-create
+          patterns: [ "copy-.*", "random" ]
+        - role: topic-read
+          patterns: [ "copy-dst.*" ]
       no-filter:
         - role: topic-read
           patterns: [ "public.*" ]
@@ -147,6 +155,10 @@ akhq:
         password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
         groups:
           - admin
+      - username: copy-user
+        password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
+        groups:
+          - copy-writer
 
     header-auth:
       user-header: x-akhq-user

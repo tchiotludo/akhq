@@ -728,6 +728,7 @@ public class TopicController extends AbstractController {
             @Body List<OffsetCopy> offsets
     ) throws ExecutionException, InterruptedException {
         checkIfClusterAndResourceAllowed(cluster, fromTopicName);
+        checkIfClusterAndResourceAllowed(cluster, fromTopicName, Role.Resource.TOPIC_DATA, Role.Action.READ);
         checkIfClusterAndResourceAllowed(toCluster, toTopicName);
 
         Topic fromTopic = this.topicRepository.findByName(cluster, fromTopicName);
