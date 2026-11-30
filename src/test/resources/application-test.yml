@@ -102,6 +102,9 @@ akhq:
       consumer-group-read:
         - resources: [ "CONSUMER_GROUP" ]
           actions: [ "READ" ]
+      consumer-group-update-offset:
+        - resources: [ "CONSUMER_GROUP" ]
+          actions: [ "UPDATE_OFFSET" ]
       topic-data-create:
         - resources: [ "TOPIC_DATA" ]
           actions: [ "CREATE" ]
@@ -141,6 +144,7 @@ akhq:
           patterns: [ "copy-dst.*" ]
       group-reader:
         - role: consumer-group-read
+        - role: consumer-group-update-offset
       no-filter:
         - role: topic-read
           patterns: [ "public.*" ]
