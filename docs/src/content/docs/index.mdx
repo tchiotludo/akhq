@@ -1,0 +1,154 @@
+---
+title: AKHQ
+description: Kafka GUI for Apache Kafka® to manage topics, topics data, consumer groups, schema registry, connect and more...
+template: splash
+hero:
+  title: Manage & view data inside your Apache Kafka® cluster
+  tagline: Kafka GUI for Apache Kafka® to manage topics, topics data, consumer groups, schema registry, connect and more...
+  image:
+    html: '<a href="/assets/images/preview.jpg" class="akhq-window"><span class="akhq-window-bar"><i></i><i></i><i></i></span><img src="/assets/images/preview.jpg" alt="AKHQ preview" /></a>'
+  actions:
+    - text: Get started
+      link: /docs/
+      icon: right-arrow
+    - text: Download
+      link: https://github.com/tchiotludo/akhq/releases
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Contributors from '../../components/Contributors.astro';
+
+<div class="akhq-section">
+
+## Everything you need to operate Kafka
+
+<CardGrid stagger>
+  <Card title="Topics" icon="seti:folder">
+    Browse, create and configure topics, partitions and their configuration.
+  </Card>
+  <Card title="Topic data" icon="magnifier">
+    Search, filter and inspect messages with Avro, Protobuf and JSON deserialization, and produce new ones.
+  </Card>
+  <Card title="Consumer groups" icon="random">
+    Follow consumer groups, their members and their lag, and update offsets.
+  </Card>
+  <Card title="Schema registry" icon="document">
+    Manage your schemas, including Confluent, TIBCO and AWS Glue registries.
+  </Card>
+  <Card title="Kafka Connect" icon="puzzle">
+    See and manage the status of your Kafka Connect clusters and connectors.
+  </Card>
+  <Card title="Security" icon="approve-check">
+    Basic auth, LDAP, OIDC, GitHub SSO and header authentication with groups and fine grained roles.
+  </Card>
+</CardGrid>
+
+</div>
+
+<div class="akhq-section">
+
+## Check out in video
+
+<video autoplay controls muted loop poster="/assets/images/preview.jpg" class="akhq-video">
+  <source src="/assets/images/video.webm" type="video/webm" />
+  <source src="/assets/images/video.mp4" type="video/mp4" />
+</video>
+
+</div>
+
+<div class="akhq-section">
+
+## Who's using AKHQ
+
+<ul class="akhq-logos">
+  <li><img src="/assets/images/using/adeo.png" alt="Adeo" /></li>
+  <li><img src="/assets/images/using/auchan-retail.jpg" alt="Auchan Retail" /></li>
+  <li><img src="/assets/images/using/baloise.png" alt="Baloise" /></li>
+  <li><img src="/assets/images/using/barmer.png" alt="Barmer" /></li>
+  <li><img src="/assets/images/using/bell.png" alt="Bell" /></li>
+  <li><img src="/assets/images/using/bestbuy.jpg" alt="Best Buy" /></li>
+  <li><img src="/assets/images/using/bmw.png" alt="BMW" /></li>
+  <li><img src="/assets/images/using/booking.svg" alt="Booking" /></li>
+  <li><img src="/assets/images/using/boulanger.jpg" alt="Boulanger" /></li>
+  <li><img src="/assets/images/using/BPCE.jpg" alt="BPCE" /></li>
+  <li><img src="/assets/images/using/decathlon.svg" alt="Decathlon" /></li>
+  <li><img src="/assets/images/using/depop.png" alt="Depop" /></li>
+  <li><img src="/assets/images/using/lafayette.jpg" alt="Galeries Lafayette" /></li>
+  <li><img src="/assets/images/using/get-your-guide.png" alt="Get Your Guide" /></li>
+  <li><img src="/assets/images/using/gladly.svg" alt="Gladly" /></li>
+  <li><img src="/assets/images/using/iadvize.png" alt="iAdvize" /></li>
+  <li><img src="/assets/images/using/indeed.svg" alt="Indeed" /></li>
+  <li><img src="/assets/images/using/klarna.png" alt="Klarna" /></li>
+  <li><img src="/assets/images/using/la-redoute.jpg" alt="La Redoute" /></li>
+  <li><img src="/assets/images/using/leroy-merlin.svg" alt="Leroy Merlin" /></li>
+  <li><img src="/assets/images/using/manomano.svg" alt="ManoMano" /></li>
+  <li><img src="/assets/images/using/michelin.svg" alt="Michelin" /></li>
+  <li><img src="/assets/images/using/next.webp" alt="Next" /></li>
+  <li><img src="/assets/images/using/nuxeo-platform.png" alt="Nuxeo" /></li>
+  <li><img src="/assets/images/using/pagerduty.svg" alt="PagerDuty" /></li>
+  <li><img src="/assets/images/using/pipedrive.png" alt="Pipedrive" /></li>
+  <li><img src="/assets/images/using/tui.png" alt="TUI" /></li>
+  <li><img src="/assets/images/using/tvg.png" alt="TVG" /></li>
+</ul>
+
+</div>
+
+<div class="akhq-section">
+
+## What our users say
+
+<div class="akhq-testimonials">
+  <figure class="akhq-testimonial">
+    <blockquote>AKHQ is an awesome toolbox for both developers and devops to observe and troubleshoot daily our Kafka architecture.</blockquote>
+    <figcaption>
+      <span class="akhq-avatar"><img src="/assets/images/using/adeo.png" alt="Adeo" /></span>
+      <span><strong>Sébastien Nahelou</strong><span class="akhq-company">Adeo</span></span>
+    </figcaption>
+  </figure>
+  <figure class="akhq-testimonial">
+    <blockquote>We used AKHQ on three different production clusters. It helped us a lot to monitor our consumer groups and facilitated the clients migration.</blockquote>
+    <figcaption>
+      <span class="akhq-avatar"><img src="/assets/images/using/decathlon.svg" alt="Decathlon" /></span>
+      <span><strong>François Blarel</strong><span class="akhq-company">Decathlon</span></span>
+    </figcaption>
+  </figure>
+  <figure class="akhq-testimonial">
+    <blockquote>AKHQ is facilitating the adoption and usage of Apache Kafka internally, for the diverse people accessing it. We believe and actively support the product for this reason.</blockquote>
+    <figcaption>
+      <span class="akhq-avatar"><img src="/assets/images/using/la-redoute.jpg" alt="La Redoute" /></span>
+      <span><strong>Antoine Craske</strong><span class="akhq-company">La Redoute</span></span>
+    </figcaption>
+  </figure>
+</div>
+
+</div>
+
+<div class="akhq-section">
+
+## About
+
+AKHQ is led by [Ludovic DEHON](https://www.linkedin.com/in/ludovic-dehon-60886530/) and [Alexis Souquiere](https://github.com/AlexisSouquiere).
+
+### Top contributors
+
+<Contributors />
+
+See the full list on [GitHub insights](https://github.com/tchiotludo/akhq/graphs/contributors).
+
+### Companies contributing
+
+Companies supporting AKHQ by providing time for contribution to core contributors:
+
+<ul class="akhq-logos">
+  <li><a href="https://maif.github.io/?utm_source=AKHQ"><img src="/assets/images/maif.svg" alt="MAIF" /></a></li>
+  <li><a href="https://www.michelin.fr/?utm_source=AKHQ"><img src="/assets/images/using/michelin.svg" alt="Michelin" /></a></li>
+  <li><a href="https://www.laredoute.fr/?utm_source=AKHQ"><img src="/assets/images/using/la-redoute.jpg" alt="La Redoute" /></a></li>
+</ul>
+
+---
+
+<p class="akhq-legal">Apache, <a href="https://kafka.apache.org/">Apache Kafka</a>, Kafka, and associated open source project names are trademarks of the <a href="https://www.apache.org/">Apache Software Foundation</a>. AKHQ is not affiliated with, endorsed by, or otherwise associated with the Apache Software Foundation.</p>
+
+</div>
