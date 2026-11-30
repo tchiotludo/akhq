@@ -191,7 +191,7 @@ dependencies {
     implementation("software.amazon.msk:aws-msk-iam-auth:2.4.0")
 
     // AWS Glue serde
-    implementation ("software.amazon.glue:schema-registry-serde:2.0.2")
+    implementation ("software.amazon.glue:schema-registry-serde:3.0.1")
 
     implementation("io.jsonwebtoken:jjwt-impl:0.13.0")
 }
