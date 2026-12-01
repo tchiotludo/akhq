@@ -8,6 +8,7 @@ import io.micronaut.security.authentication.AuthorizationException;
 import io.micronaut.security.utils.SecurityService;
 import jakarta.inject.Inject;
 import org.akhq.configs.security.Group;
+import org.akhq.configs.security.Role;
 import org.akhq.configs.security.SecurityProperties;
 import org.akhq.security.annotation.AKHQSecured;
 import org.akhq.security.authentication.UserGroupsResolver;
@@ -138,37 +139,46 @@ abstract public class AbstractController {
         if (!applicationContext.containsBean(SecurityService.class))
             return;
 
-        boolean isAllowed;
-
         try {
             AKHQSecured annotation = getCallingAKHQSecuredAnnotation();
-
-            isAllowed = getUserGroups().stream()
-                // Get only group with role matching the method annotation resource and action
-                .filter(groupBinding -> securityProperties.getRoles().entrySet().stream()
-                    .filter(role -> groupBinding.getRole().equals(role.getKey()))
-                    .flatMap(role -> role.getValue().stream())
-                    .anyMatch(roleBinding -> roleBinding.getResources().contains(annotation.resource())
-                        && roleBinding.getActions().contains(annotation.action())))
-                // Check that resource and cluster patterns match
-                .anyMatch(group -> {
-                    boolean allowed = group.getClusters().stream()
-                        .anyMatch(pattern -> Pattern.matches(pattern, cluster));
-
-                    if (StringUtils.isNotEmpty(resource)) {
-                        allowed = allowed && group.getPatterns().stream()
-                            .anyMatch(pattern -> Pattern.matches(pattern, resource));
-                    }
-
-                    return allowed;
-                });
+            checkIfClusterAndResourceAllowed(cluster, resource, annotation.resource(), annotation.action());
         } catch (NoSuchMethodException e) {
-            isAllowed = false;
+            throw unauthorized();
         }
+    }
+
+    protected void checkIfClusterAndResourceAllowed(String cluster, String resource, Role.Resource requiredResource, Role.Action requiredAction) {
+        // Authentication disabled, we allow everything
+        if (!applicationContext.containsBean(SecurityService.class))
+            return;
+
+        boolean isAllowed = getUserGroups().stream()
+            // Get only group with role matching the required resource and action
+            .filter(groupBinding -> securityProperties.getRoles().entrySet().stream()
+                .filter(role -> groupBinding.getRole().equals(role.getKey()))
+                .flatMap(role -> role.getValue().stream())
+                .anyMatch(roleBinding -> roleBinding.getResources().contains(requiredResource)
+                    && roleBinding.getActions().contains(requiredAction)))
+            // Check that resource and cluster patterns match
+            .anyMatch(group -> {
+                boolean allowed = group.getClusters().stream()
+                    .anyMatch(pattern -> Pattern.matches(pattern, cluster));
+
+                if (StringUtils.isNotEmpty(resource)) {
+                    allowed = allowed && group.getPatterns().stream()
+                        .anyMatch(pattern -> Pattern.matches(pattern, resource));
+                }
+
+                return allowed;
+            });
 
         if (!isAllowed) {
-            throw new AuthorizationException(applicationContext.getBean(SecurityService.class).getAuthentication()
-                .orElse(null));
+            throw unauthorized();
         }
+    }
+
+    private AuthorizationException unauthorized() {
+        return new AuthorizationException(applicationContext.getBean(SecurityService.class).getAuthentication()
+            .orElse(null));
     }
 }
