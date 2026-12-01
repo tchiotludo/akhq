@@ -129,6 +129,8 @@ public class GroupController extends AbstractController {
         @Body List<OffsetsUpdate> offsets
     ) {
         checkIfClusterAndResourceAllowed(cluster, groupName);
+        offsets.forEach(offset ->
+            checkIfClusterAndResourceAllowed(cluster, offset.getTopic(), Role.Resource.TOPIC, Role.Action.READ));
 
         this.consumerGroupRepository.updateOffsets(
             cluster,
