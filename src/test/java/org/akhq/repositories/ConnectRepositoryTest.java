@@ -12,6 +12,8 @@ import org.akhq.clients.connect.KafkaConnectApiClient;
 import org.akhq.clients.connect.dto.ConnectorExpanded;
 import org.akhq.clients.connect.dto.ConnectorInfo;
 import org.akhq.clients.connect.dto.ConnectorStatus;
+import org.akhq.clients.connect.error.ConnectRebalanceException;
+import org.akhq.clients.connect.error.ConnectRestException;
 import org.akhq.models.ConnectDefinition;
 import org.akhq.models.ConnectPlugin;
 import org.akhq.modules.KafkaModule;
@@ -30,6 +32,7 @@ import jakarta.inject.Inject;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -37,6 +40,7 @@ import java.util.stream.IntStream;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -81,7 +85,8 @@ class ConnectRepositoryTest extends AbstractTest {
         String path1 = ConnectRepository.class.getClassLoader().getResource("application.yml").getPath();
         String path2 = ConnectRepository.class.getClassLoader().getResource("logback.xml").getPath();
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "ConnectRepositoryTest1",
             ImmutableMap.of(
@@ -91,7 +96,8 @@ class ConnectRepositoryTest extends AbstractTest {
             )
         );
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-2",
             "ConnectRepositoryTest2",
             ImmutableMap.of(
@@ -123,7 +129,8 @@ class ConnectRepositoryTest extends AbstractTest {
             "ConnectRepositoryTest2"
         ).getConfigs().get("file"));
 
-        updateWithRetry(
+        repository.update(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "ConnectRepositoryTest1",
             ImmutableMap.of(
@@ -133,7 +140,8 @@ class ConnectRepositoryTest extends AbstractTest {
             )
         );
 
-        updateWithRetry(
+        repository.update(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-2",
             "ConnectRepositoryTest2",
             ImmutableMap.of(
@@ -172,7 +180,8 @@ class ConnectRepositoryTest extends AbstractTest {
     @Test
     void getFilteredList() {
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "prefixed.Matching1",
             ImmutableMap.of(
@@ -182,7 +191,8 @@ class ConnectRepositoryTest extends AbstractTest {
             )
         );
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "prefixed.Matching2",
             ImmutableMap.of(
@@ -192,7 +202,8 @@ class ConnectRepositoryTest extends AbstractTest {
             )
         );
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "not.Matching3",
             ImmutableMap.of(
@@ -220,7 +231,8 @@ class ConnectRepositoryTest extends AbstractTest {
     @Test
     void getFilteredBySearchList() {
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
                 "prefixed.Matching1",
                 ImmutableMap.of(
@@ -230,7 +242,8 @@ class ConnectRepositoryTest extends AbstractTest {
                 )
         );
 
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
                 "prefixed.Matching2",
                 ImmutableMap.of(
@@ -259,7 +272,8 @@ class ConnectRepositoryTest extends AbstractTest {
 
     @Test
     void getFilteredByStatusList() {
-        createWithRetry(
+        repository.create(
+            KafkaTestCluster.CLUSTER_ID,
             "connect-1",
             "statusTest1",
             ImmutableMap.of(
@@ -369,18 +383,96 @@ class ConnectRepositoryTest extends AbstractTest {
         verify(client, never()).getConnector("c-12");
     }
 
+    @Test
+    void getDefinitionRetriesWhileConnectIsRebalancing() throws Exception {
+        KafkaConnectApiClient client = rebalancingClient("c-01");
+
+        ConnectDefinition definition = withClient(client, () -> repository.getDefinition("cluster", "connect", "c-01"));
+
+        assertEquals("c-01", definition.getName());
+        verify(client, times(2)).getConnector("c-01");
+    }
+
+    @Test
+    void createDoesNotRepeatTheWriteWhileConnectIsRebalancing() throws Exception {
+        KafkaConnectApiClient client = rebalancingClient("c-01");
+
+        withClient(client, () -> repository.create("cluster", "connect", "c-01", Map.of()));
+
+        verify(client, times(1)).createConnector("c-01", Map.of());
+        verify(client, times(2)).getConnector("c-01");
+    }
+
+    @Test
+    void updateReadsBackAfterRebalance() throws Exception {
+        KafkaConnectApiClient client = rebalancingClient("c-01");
+
+        withClient(client, () -> repository.update("cluster", "connect", "c-01", Map.of()));
+
+        verify(client, times(1)).updateConnectorConfig("c-01", Map.of());
+        verify(client, times(2)).getConnector("c-01");
+    }
+
+    @Test
+    void paginatedDefinitionsRetryWhileConnectIsRebalancing() throws Exception {
+        KafkaConnectApiClient client = rebalancingClient("c-01");
+        when(client.getConnectorNames()).thenReturn(names(1));
+
+        PagedList<ConnectDefinition> page = withClient(client, () -> repository.getPaginatedDefinitions(
+            "cluster", "connect", new Pagination(5, URIBuilder.empty(), 1), Optional.empty(), Optional.empty(), List.of()
+        ));
+
+        assertEquals(List.of("c-01"), page.stream().map(ConnectDefinition::getName).collect(Collectors.toList()));
+        verify(client, times(2)).getConnector("c-01");
+    }
+
+    @Test
+    void getDefinitionDoesNotRetryOtherServerErrors() {
+        KafkaConnectApiClient client = mockClient();
+        when(client.getConnector("c-01")).thenThrow(new ConnectRestException(500, "Kafka Connect returned HTTP 500: unexpected"));
+
+        assertThrows(ConnectRestException.class, () -> withClient(client, () -> repository.getDefinition("cluster", "connect", "c-01")));
+        verify(client, times(1)).getConnector("c-01");
+    }
+
     private KafkaConnectApiClient mockClient() {
         KafkaConnectApiClient client = Mockito.mock(KafkaConnectApiClient.class);
-        when(client.getConnector(anyString())).thenAnswer(i -> {
-            ConnectorInfo info = new ConnectorInfo();
-            info.setName(i.getArgument(0));
-            info.setType("sink");
-            info.setConfig(Map.of());
-            info.setTasks(List.of());
-            return info;
-        });
+        when(client.getConnector(anyString())).thenAnswer(i -> connectorInfo(i.getArgument(0)));
         when(client.getConnectorStatus(anyString())).thenAnswer(i -> connectorStatus(i.getArgument(0), "RUNNING"));
         return client;
+    }
+
+    private static ConnectorInfo connectorInfo(String name) {
+        ConnectorInfo info = new ConnectorInfo();
+        info.setName(name);
+        info.setType("sink");
+        info.setConfig(Map.of());
+        info.setTasks(List.of());
+        return info;
+    }
+
+    private KafkaConnectApiClient rebalancingClient(String name) {
+        KafkaConnectApiClient client = mockClient();
+        when(client.getConnector(name))
+            .thenThrow(new ConnectRebalanceException("Kafka Connect returned HTTP 500: rebalance is expected", null))
+            .thenAnswer(i -> connectorInfo(name));
+        return client;
+    }
+
+    // Runs against the injected bean, so that @Retryable applies
+    private <T> T withClient(KafkaConnectApiClient client, Callable<T> call) throws Exception {
+        KafkaModule kafkaModule = Mockito.mock(KafkaModule.class);
+        when(kafkaModule.getConnectRestClient("cluster")).thenReturn(Map.of("connect", client));
+
+        Field field = ConnectRepository.class.getDeclaredField("kafkaModule");
+        field.setAccessible(true);
+        Object original = field.get(repository);
+        setField(repository, "kafkaModule", kafkaModule);
+        try {
+            return call.call();
+        } finally {
+            setField(repository, "kafkaModule", original);
+        }
     }
 
     private ConnectRepository pagedRepository(KafkaConnectApiClient client) throws Exception {
@@ -424,19 +516,5 @@ class ConnectRepositoryTest extends AbstractTest {
         when(securityService.getAuthentication()).thenReturn(Optional.of(auth));
         when(applicationContext.containsBean(SecurityService.class)).thenReturn(true);
         when(applicationContext.getBean(SecurityService.class)).thenReturn(securityService);
-    }
-
-    private void createWithRetry(String connectId, String name, Map<String, String> configs) {
-        await()
-            .atMost(CONNECT_OPERATION_TIMEOUT)
-            .pollInterval(CONNECT_OPERATION_POLL_INTERVAL)
-            .untilAsserted(() -> repository.create(KafkaTestCluster.CLUSTER_ID, connectId, name, configs));
-    }
-
-    private void updateWithRetry(String connectId, String name, Map<String, String> configs) {
-        await()
-            .atMost(CONNECT_OPERATION_TIMEOUT)
-            .pollInterval(CONNECT_OPERATION_POLL_INTERVAL)
-            .untilAsserted(() -> repository.update(KafkaTestCluster.CLUSTER_ID, connectId, name, configs));
     }
 }
