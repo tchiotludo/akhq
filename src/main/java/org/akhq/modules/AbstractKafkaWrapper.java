@@ -10,6 +10,7 @@ import org.apache.kafka.clients.admin.*;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.OffsetAndTimestamp;
+import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.acl.AclBinding;
@@ -17,6 +18,7 @@ import org.apache.kafka.common.acl.AclBindingFilter;
 import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.errors.ApiException;
 import org.apache.kafka.common.errors.ClusterAuthorizationException;
+import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.SecurityDisabledException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
@@ -24,6 +26,7 @@ import org.apache.kafka.common.errors.UnsupportedVersionException;
 
 import java.util.*;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
@@ -283,6 +286,95 @@ abstract public class AbstractKafkaWrapper {
 
     public void clearConsumerGroupsOffsets() {
         this.consumerGroupOffset = new HashMap<>();
+    }
+
+    private final Map<String, Collection<GroupListing>> listShareGroups = new HashMap<>();
+
+    public Collection<GroupListing> listShareGroups(String clusterId) throws ExecutionException {
+        if (!this.listShareGroups.containsKey(clusterId)) {
+            Collection<GroupListing> groups;
+
+            try {
+                groups = Logger.call(
+                    kafkaModule.getAdminClient(clusterId).listGroups(ListGroupsOptions.forShareGroups()).all(),
+                    "List ShareGroups",
+                    null
+                );
+            } catch (UnsupportedVersionException e) {
+                // Brokers older than 3.8 cannot filter groups by type, and have no share groups
+                groups = Collections.emptyList();
+            }
+
+            this.listShareGroups.put(clusterId, groups);
+        }
+
+        return this.listShareGroups.get(clusterId);
+    }
+
+    private final Map<String, Map<String, ShareGroupDescription>> describeShareGroups = new HashMap<>();
+
+    public Map<String, ShareGroupDescription> describeShareGroups(String clusterId, List<String> groups) throws ExecutionException {
+        Map<String, ShareGroupDescription> cache = describeShareGroups.computeIfAbsent(clusterId, s -> new HashMap<>());
+
+        List<String> uncached = groups.stream()
+            .filter(group -> !cache.containsKey(group))
+            .distinct()
+            .collect(Collectors.toList());
+
+        if (!uncached.isEmpty()) {
+            Map<String, KafkaFuture<ShareGroupDescription>> futures = kafkaModule.getAdminClient(clusterId)
+                .describeShareGroups(uncached)
+                .describedGroups();
+
+            for (Map.Entry<String, KafkaFuture<ShareGroupDescription>> future : futures.entrySet()) {
+                try {
+                    cache.put(future.getKey(), Logger.call(
+                        future.getValue(),
+                        "Describe ShareGroup {}",
+                        Collections.singletonList(future.getKey())
+                    ));
+                } catch (GroupIdNotFoundException e) {
+                    // Unknown, deleted since it was listed, or not a share group
+                }
+            }
+        }
+
+        return cache.entrySet()
+            .stream()
+            .filter(e -> groups.contains(e.getKey()))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private final Map<String, Map<String, Map<TopicPartition, SharePartitionOffsetInfo>>> shareGroupOffsets = new HashMap<>();
+
+    /**
+     * List the share-partition start offsets of share groups. A null value in a group's map means the partition
+     * has no start offset yet. Unknown groups get an empty map.
+     */
+    public Map<String, Map<TopicPartition, SharePartitionOffsetInfo>> shareGroupsOffsets(String clusterId, List<String> groups) throws ExecutionException {
+        Map<String, Map<TopicPartition, SharePartitionOffsetInfo>> cache = shareGroupOffsets.computeIfAbsent(clusterId, s -> new HashMap<>());
+
+        Map<String, ListShareGroupOffsetsSpec> uncached = groups.stream()
+            .filter(group -> !cache.containsKey(group))
+            .distinct()
+            .collect(Collectors.toMap(Function.identity(), group -> new ListShareGroupOffsetsSpec()));
+
+        if (!uncached.isEmpty()) {
+            ListShareGroupOffsetsResult result = kafkaModule.getAdminClient(clusterId).listShareGroupOffsets(uncached);
+
+            for (String group : uncached.keySet()) {
+                cache.put(group, Logger.call(
+                    result.partitionsToOffsetInfo(group),
+                    "ShareGroup Offsets {}",
+                    Collections.singletonList(group)
+                ));
+            }
+        }
+
+        return cache.entrySet()
+            .stream()
+            .filter(e -> groups.contains(e.getKey()))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private final Map<String, Map<Integer, Map<String, LogDirDescription>>> logDirs = new HashMap<>();

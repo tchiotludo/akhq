@@ -61,6 +61,8 @@ You can still associate a resource with a non-supported action from the table ho
 
 </div>
 
+The `CONSUMER_GROUP` resource also covers share groups (KIP-932).
+
 A default roles list is predefined in `akhq.security.roles` but you can override it.
 A role contains:
 * `key:` a uniq key used as name
