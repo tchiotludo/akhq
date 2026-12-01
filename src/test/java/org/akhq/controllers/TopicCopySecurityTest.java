@@ -8,6 +8,7 @@ import org.akhq.AbstractTest;
 import org.akhq.KafkaTestCluster;
 import org.akhq.models.Record;
 import org.akhq.utils.ResultNextList;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,6 +25,14 @@ class TopicCopySecurityTest extends AbstractTest {
     private static final String DST = "copy-dst-security";
     private static final String COPY_URL = BASE_URL + "/" + SRC + "/copy/" + KafkaTestCluster.CLUSTER_ID + "/topic/" + DST;
     private static final List<Map<String, Object>> OFFSETS = List.of(Map.of("partition", 0, "offset", 0));
+    @AfterAll
+    void deleteDestination() {
+        try {
+            exchange(HttpRequest.DELETE(BASE_URL + "/" + DST));
+        } catch (HttpClientResponseException ignored) {
+            // topic was never created
+        }
+    }
 
     @Test
     void copyRequiresReadOnSourceTopic() {
