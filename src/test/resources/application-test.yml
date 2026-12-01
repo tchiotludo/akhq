@@ -99,6 +99,9 @@ akhq:
       topic-data-admin:
         - resources: [ "TOPIC", "TOPIC_DATA" ]
           actions: [ "READ", "CREATE", "DELETE" ]
+      consumer-group-read:
+        - resources: [ "CONSUMER_GROUP" ]
+          actions: [ "READ" ]
       topic-data-create:
         - resources: [ "TOPIC_DATA" ]
           actions: [ "CREATE" ]
@@ -136,6 +139,8 @@ akhq:
           patterns: [ "copy-.*", "random" ]
         - role: topic-read
           patterns: [ "copy-dst.*" ]
+      group-reader:
+        - role: consumer-group-read
       no-filter:
         - role: topic-read
           patterns: [ "public.*" ]
@@ -155,6 +160,10 @@ akhq:
         password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
         groups:
           - admin
+      - username: group-user
+        password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
+        groups:
+          - group-reader
       - username: copy-user
         password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
         groups:

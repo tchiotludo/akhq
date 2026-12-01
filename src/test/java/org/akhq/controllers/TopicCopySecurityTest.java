@@ -25,6 +25,7 @@ class TopicCopySecurityTest extends AbstractTest {
     private static final String DST = "copy-dst-security";
     private static final String COPY_URL = BASE_URL + "/" + SRC + "/copy/" + KafkaTestCluster.CLUSTER_ID + "/topic/" + DST;
     private static final List<Map<String, Object>> OFFSETS = List.of(Map.of("partition", 0, "offset", 0));
+
     @AfterAll
     void deleteDestination() {
         try {
