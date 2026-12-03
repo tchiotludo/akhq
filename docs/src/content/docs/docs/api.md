@@ -139,6 +139,8 @@ The MCP OAuth implementation separates request matching, token validation, and c
 
 For interactive MCP clients (IDE or desktop AI assistants), register the client at the provider as a public OIDC client with Authorization Code + PKCE, allow the exact redirect URI used by that MCP client, and make sure its access tokens carry the configured `audience` and `required-scope`. Then configure that client ID in the MCP client. The authorization server must expose standard OIDC discovery, authorization, token, and JWKS endpoints.
 
+`required-scope` is both advertised to MCP clients and checked against the token's `scope` and `scp` claims. Only the part after the last `/` is compared, so fully qualified scopes are supported. For Microsoft Entra ID, set `required-scope: api://<akhq-client-id>/akhq.mcp.read` (Entra needs the fully qualified name in the authorization request but issues only `akhq.mcp.read` in the `scp` claim) and `audience` to the application ID URI or client ID that Entra puts in `aud`.
+
 For programmatic (non-interactive) MCP clients, register a confidential client at the provider and use the
 client-credentials grant to obtain an access token with the same `audience` and `required-scope`, then send it as a
 bearer token to `/mcp`.
