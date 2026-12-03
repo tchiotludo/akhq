@@ -21,7 +21,7 @@ jobs:
 
       # Setup
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '26'
           cache: 'npm'
@@ -30,11 +30,12 @@ jobs:
       # Build
       - name: Build
         working-directory: docs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm install
-          node_modules/.bin/githubcontrib --repo akhq --owner tchiotludo --format html --sortOrder desc > .vuepress/public/contributors.html
+          npm ci
           npm run build
-          echo "akhq.io" > .vuepress/dist/CNAME
+          echo "akhq.io" > dist/CNAME
 
       # Clone helm charts
       - name: Clone helm charts
@@ -47,14 +48,14 @@ jobs:
       - name: Add helm charts
         run: |
           rm -rf tmp-helm/.git
-          cp -R tmp-helm/* docs/.vuepress/dist/
+          cp -R tmp-helm/* docs/dist/
 
       # Deploy
       - name: Deploy
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: docs/.vuepress/dist/
+          publish_dir: docs/dist/
 
       # Slack
       - name: Slack notification

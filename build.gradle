@@ -21,7 +21,7 @@ application {
     mainClass.set("org.akhq.App")
 }
 group = "org.akhq"
-version = "0.29.1"
+version = "0.29.2"
 
 repositories {
     mavenLocal()
@@ -134,7 +134,7 @@ dependencies {
     implementation("org.apache.kafka:kafka-coordinator-common:" + kafkaVersion)
 
     // Prefer relocated LZ4 provider explicitly
-    implementation("at.yawk.lz4:lz4-java:1.14.0")
+    implementation("at.yawk.lz4:lz4-java:1.14.1")
 
     implementation("io.confluent.ksql:ksqldb-api-client:${confluentVersion}")
     implementation("io.confluent:kafka-schema-registry-client:${confluentVersion}")
@@ -176,7 +176,7 @@ dependencies {
     implementation("io.micronaut:micronaut-runtime")
     implementation("jakarta.inject:jakarta.inject-api")
     implementation("org.reactivestreams:reactive-streams")
-    implementation("io.projectreactor:reactor-core:3.8.8")
+    implementation("io.projectreactor:reactor-core:3.9.0")
 
     // Password hashing
     implementation("org.mindrot:jbcrypt:0.4")
@@ -268,7 +268,7 @@ dependencies {
     testImplementation("com.salesforce.kafka.test:kafka-junit5:3.2.5")
     testImplementation("org.apache.curator:curator-test:5.9.0")
 
-    testImplementation("org.awaitility:awaitility:4.3.0")
+    testImplementation("org.awaitility:awaitility:4.4.0")
     testImplementation("org.testcontainers:kafka:1.21.4")
 }
 

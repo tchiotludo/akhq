@@ -23,6 +23,7 @@ import org.akhq.clients.connect.dto.ConnectorPluginValidation;
 import org.akhq.clients.connect.error.ConnectBadRequestException;
 import org.akhq.clients.connect.error.ConnectConflictException;
 import org.akhq.clients.connect.error.ConnectNotFoundException;
+import org.akhq.clients.connect.error.ConnectRebalanceException;
 
 import io.micronaut.scheduling.TaskExecutors;
 import jakarta.inject.Inject;
@@ -57,7 +58,8 @@ public class ConnectRepository extends AbstractRepository {
     @Retryable(includes = {
         ConnectConflictException.class,
         ConnectNotFoundException.class,
-        ConnectBadRequestException.class
+        ConnectBadRequestException.class,
+        ConnectRebalanceException.class
     }, delay = "3s", attempts = "5")
     public ConnectDefinition getDefinition(String clusterId, String connectId, String name) {
         var client = this.kafkaModule.getConnectRestClient(clusterId).get(connectId);
@@ -70,7 +72,8 @@ public class ConnectRepository extends AbstractRepository {
     @Retryable(includes = {
         ConnectConflictException.class,
         ConnectNotFoundException.class,
-        ConnectBadRequestException.class
+        ConnectBadRequestException.class,
+        ConnectRebalanceException.class
     }, delay = "3s", attempts = "5")
     public PagedList<ConnectDefinition> getPaginatedDefinitions (String clusterId, String connectId, Pagination pagination, Optional<String> search, Optional<String> status, List<String> filters)
             throws IOException, RestClientException, ExecutionException, InterruptedException{

@@ -12,7 +12,7 @@
 
 <p align="center">
   <img width="460" src="client/src/images/logo_black.svg"  alt="AKHQ for Kafka logo" /><br /><br />
-  <img width="720" src="docs/.vuepress/public/assets/images/video.gif"  alt="AKHQ for Kafka preview" />
+  <img width="720" src="docs/public/assets/images/video.gif"  alt="AKHQ for Kafka preview" />
 </p>
 
 ## Documentation
