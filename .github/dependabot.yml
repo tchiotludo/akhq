@@ -1,43 +1,113 @@
-# See GitHub's docs for more information on this file:
-# https://docs.github.com/en/free-pro-team@latest/github/administering-a-repository/configuration-options-for-dependency-updates
 version: 2
+
 updates:
-  # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
+    target-branch: dev
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every week
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    cooldown:
+      default-days: 3
     labels:
       - "dependency-upgrade"
-    open-pull-requests-limit: 50
+    commit-message:
+      prefix: "chore(deps-gha)"
+    open-pull-requests-limit: 10
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
-  # Maintain dependencies for Gradle modules
   - package-ecosystem: "gradle"
+    target-branch: dev
     directory: "/"
     schedule:
-      # Check for updates to Gradle modules every week
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    # cooldown never delays security updates
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependency-upgrade"
-    open-pull-requests-limit: 50
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 10
+    groups:
+      security-updates:
+        patterns:
+          - "*"
+        applies-to: security-updates
+      gradle-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
-  # Maintain dependencies for Npm modules
   - package-ecosystem: "npm"
+    target-branch: dev
     directory: "/client"
     schedule:
-      # Check for updates to Npm modules every week
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependency-upgrade"
-    open-pull-requests-limit: 50
+    commit-message:
+      prefix: "chore(deps-client)"
+    open-pull-requests-limit: 10
+    groups:
+      security-updates:
+        patterns:
+          - "*"
+        applies-to: security-updates
+      client-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
-  # Maintain dependencies for Npm modules
   - package-ecosystem: "npm"
+    target-branch: dev
     directory: "/docs"
     schedule:
-      # Check for updates to Npm modules every week
       interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Paris"
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependency-upgrade"
-    open-pull-requests-limit: 50
+    commit-message:
+      prefix: "chore(deps-docs)"
+    open-pull-requests-limit: 10
+    groups:
+      security-updates:
+        patterns:
+          - "*"
+        applies-to: security-updates
+      docs-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

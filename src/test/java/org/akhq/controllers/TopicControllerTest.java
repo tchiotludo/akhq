@@ -37,6 +37,21 @@ public class TopicControllerTest extends AbstractTest {
 
     @Test
     @Order(1)
+    void lastRecordApi() {
+        Map<String, Object> result = this.retrieve(
+            HttpRequest.POST(
+                BASE_URL + "/last-record",
+                ImmutableMap.of("topics", List.of(KafkaTestCluster.TOPIC_RANDOM, KafkaTestCluster.TOPIC_EMPTY))
+            ),
+            Map.class
+        );
+
+        assertTrue(result.containsKey(KafkaTestCluster.TOPIC_RANDOM));
+        assertFalse(result.containsKey(KafkaTestCluster.TOPIC_EMPTY));
+    }
+
+    @Test
+    @Order(1)
     void listApi() {
         ResultPagedList<Topic> result;
 
@@ -51,6 +66,23 @@ public class TopicControllerTest extends AbstractTest {
         int expectedLastPageSize = KafkaTestCluster.TOPIC_HIDE_INTERNAL_COUNT - 2 * DEFAULT_PAGE_SIZE;
         result = this.retrievePagedList(HttpRequest.GET(BASE_URL + "?page=3"), Topic.class);
         assertEquals(expectedLastPageSize, result.getResults().size());
+    }
+
+    @Test
+    @Order(1)
+    void listApiAcceptsRepeatedFavoritesAndLegacyRequests() {
+        ResultPagedList<Topic> legacy = this.retrievePagedList(HttpRequest.GET(BASE_URL), Topic.class);
+        ResultPagedList<Topic> withFavorites = this.retrievePagedList(
+            HttpRequest.GET(BASE_URL + "?favorite=" + KafkaTestCluster.TOPIC_RANDOM + "&favorite=" + KafkaTestCluster.TOPIC_COMPACTED),
+            Topic.class
+        );
+
+        assertEquals(DEFAULT_PAGE_SIZE, legacy.getResults().size());
+        assertEquals(KafkaTestCluster.TOPIC_AUDIT, legacy.getResults().get(0).getName());
+        assertEquals(DEFAULT_PAGE_SIZE, legacy.getPageSize());
+        assertEquals(KafkaTestCluster.TOPIC_HIDE_INTERNAL_COUNT, legacy.getTotal());
+        assertEquals(KafkaTestCluster.TOPIC_RANDOM, withFavorites.getResults().get(0).getName());
+        assertEquals(KafkaTestCluster.TOPIC_COMPACTED, withFavorites.getResults().get(1).getName());
     }
 
     @Test
@@ -204,8 +236,11 @@ public class TopicControllerTest extends AbstractTest {
     @Order(4)
     void dataGet() {
         ResultNextList<Record> records = this.retrieveNextList(HttpRequest.GET(CREATE_TOPIC_URL + "/data"), Record.class);
-        assertEquals(1, records.getResults().size());
-        assertEquals("my-value", records.getResults().get(0).getValue());
+        assertEquals(2, records.getResults().size());
+        assertTrue(records.getResults().stream()
+            .anyMatch(record -> "my-value".equals(record.getValue())));
+        assertTrue(records.getResults().stream()
+            .anyMatch(record -> "my-key-tomb".equals(record.getKey()) && record.getValue() == null));
     }
 
     @Test

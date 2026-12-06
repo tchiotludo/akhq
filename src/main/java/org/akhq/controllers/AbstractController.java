@@ -1,6 +1,5 @@
 package org.akhq.controllers;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.core.util.StringUtils;
@@ -9,10 +8,10 @@ import io.micronaut.security.authentication.AuthorizationException;
 import io.micronaut.security.utils.SecurityService;
 import jakarta.inject.Inject;
 import org.akhq.configs.security.Group;
+import org.akhq.configs.security.Role;
 import org.akhq.configs.security.SecurityProperties;
-import org.akhq.models.security.ClaimProvider;
 import org.akhq.security.annotation.AKHQSecured;
-import org.akhq.security.rule.AKHQSecurityRule;
+import org.akhq.security.authentication.UserGroupsResolver;
 
 import java.lang.reflect.Method;
 import java.net.URI;
@@ -32,7 +31,7 @@ abstract public class AbstractController {
     protected SecurityProperties securityProperties;
 
     @Inject
-    private ClaimProvider claimProvider;
+    private UserGroupsResolver userGroupsResolver;
 
     @Value("${micronaut.server.context-path:}")
     protected String basePath;
@@ -61,12 +60,7 @@ abstract public class AbstractController {
         }
 
         // Add user groups
-        authentication.ifPresent(value -> groups.addAll(
-            AKHQSecurityRule.unrollGroups(value, claimProvider).values().stream()
-                .flatMap(Collection::stream)
-                .map(gb -> new ObjectMapper().convertValue(gb, Group.class))
-                .toList())
-        );
+        authentication.ifPresent(value -> groups.addAll(userGroupsResolver.resolve(value)));
 
         return groups;
     }
@@ -145,37 +139,46 @@ abstract public class AbstractController {
         if (!applicationContext.containsBean(SecurityService.class))
             return;
 
-        boolean isAllowed;
-
         try {
             AKHQSecured annotation = getCallingAKHQSecuredAnnotation();
-
-            isAllowed = getUserGroups().stream()
-                // Get only group with role matching the method annotation resource and action
-                .filter(groupBinding -> securityProperties.getRoles().entrySet().stream()
-                    .filter(role -> groupBinding.getRole().equals(role.getKey()))
-                    .flatMap(role -> role.getValue().stream())
-                    .anyMatch(roleBinding -> roleBinding.getResources().contains(annotation.resource())
-                        && roleBinding.getActions().contains(annotation.action())))
-                // Check that resource and cluster patterns match
-                .anyMatch(group -> {
-                    boolean allowed = group.getClusters().stream()
-                        .anyMatch(pattern -> Pattern.matches(pattern, cluster));
-
-                    if (StringUtils.isNotEmpty(resource)) {
-                        allowed = allowed && group.getPatterns().stream()
-                            .anyMatch(pattern -> Pattern.matches(pattern, resource));
-                    }
-
-                    return allowed;
-                });
+            checkIfClusterAndResourceAllowed(cluster, resource, annotation.resource(), annotation.action());
         } catch (NoSuchMethodException e) {
-            isAllowed = false;
+            throw unauthorized();
         }
+    }
+
+    protected void checkIfClusterAndResourceAllowed(String cluster, String resource, Role.Resource requiredResource, Role.Action requiredAction) {
+        // Authentication disabled, we allow everything
+        if (!applicationContext.containsBean(SecurityService.class))
+            return;
+
+        boolean isAllowed = getUserGroups().stream()
+            // Get only group with role matching the required resource and action
+            .filter(groupBinding -> securityProperties.getRoles().entrySet().stream()
+                .filter(role -> groupBinding.getRole().equals(role.getKey()))
+                .flatMap(role -> role.getValue().stream())
+                .anyMatch(roleBinding -> roleBinding.getResources().contains(requiredResource)
+                    && roleBinding.getActions().contains(requiredAction)))
+            // Check that resource and cluster patterns match
+            .anyMatch(group -> {
+                boolean allowed = group.getClusters().stream()
+                    .anyMatch(pattern -> Pattern.matches(pattern, cluster));
+
+                if (StringUtils.isNotEmpty(resource)) {
+                    allowed = allowed && group.getPatterns().stream()
+                        .anyMatch(pattern -> Pattern.matches(pattern, resource));
+                }
+
+                return allowed;
+            });
 
         if (!isAllowed) {
-            throw new AuthorizationException(applicationContext.getBean(SecurityService.class).getAuthentication()
-                .orElse(null));
+            throw unauthorized();
         }
+    }
+
+    private AuthorizationException unauthorized() {
+        return new AuthorizationException(applicationContext.getBean(SecurityService.class).getAuthentication()
+            .orElse(null));
     }
 }

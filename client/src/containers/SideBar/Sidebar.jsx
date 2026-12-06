@@ -3,12 +3,16 @@ import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { matchPath } from 'react-router';
 import constants from '../../utils/constants';
+import { getHomePath } from '../../utils/functions';
 import logoUrl from '../../images/logo.svg';
+import iconUrl from '../../images/icon.svg';
 import SideNav, { NavIcon, NavItem, NavText } from '@trendmicro/react-sidenav';
 import '@trendmicro/react-sidenav/dist/react-sidenav.css';
 import { withRouter } from '../../utils/withRouter';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
+  faArrowRightFromBracket,
+  faArrowRightToBracket,
   faCogs,
   faDatabase,
   faExchange,
@@ -21,7 +25,7 @@ import {
   faRocket
 } from '@fortawesome/free-solid-svg-icons';
 
-class Sidebar extends Component {
+export class Sidebar extends Component {
   state = {
     selectedTab: constants.TOPIC,
     selectedCluster: '',
@@ -38,7 +42,7 @@ class Sidebar extends Component {
     enableConnect: false,
     enableKsqlDB: false,
     roles: JSON.parse(sessionStorage.getItem('roles')),
-    height: 'auto'
+    flyoutPosition: null
   };
 
   static getDerivedStateFromProps(nextProps, prevState) {
@@ -47,6 +51,7 @@ class Sidebar extends Component {
   }
 
   componentDidMount() {
+    window.addEventListener('resize', this.updateFlyoutPosition);
     let tabs = [
       constants.CLUSTER,
       constants.CONNECT,
@@ -95,14 +100,61 @@ class Sidebar extends Component {
   }
 
   componentDidUpdate(prevProps) {
-    if (this.props.location !== prevProps.location) {
-      this.setState({ height: document.getElementById('root').offsetHeight });
+    if (this.props.expanded !== prevProps.expanded) {
+      this.flyoutAnchor = null;
+      this.setState({ flyoutPosition: null });
     }
     if (this.props.clusters !== prevProps.clusters) {
       this.handleGetClusters(this.props.clusters || [], selectedCluster => {
         this.handleRegistryAndConnectsAndKsqlDBs(selectedCluster);
       });
     }
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('resize', this.updateFlyoutPosition);
+  }
+
+  updateFlyoutPosition = () => {
+    if (this.props.expanded || !this.flyoutAnchor) {
+      return;
+    }
+    const { key, element } = this.flyoutAnchor;
+    const rect = element.getBoundingClientRect();
+    const menu = element.parentElement.querySelector('[role="menu"]');
+    const height = Math.min(menu ? menu.scrollHeight : 0, window.innerHeight * 0.3);
+    this.setState({
+      flyoutPosition: {
+        key,
+        left: element.parentElement.getBoundingClientRect().right,
+        top: Math.max(0, Math.min(rect.top, window.innerHeight - height - 60))
+      }
+    });
+  };
+
+  flyoutProps(key) {
+    const position = this.state.flyoutPosition;
+    return {
+      onMouseEnter: event => {
+        this.flyoutAnchor = { key, element: event.currentTarget };
+        this.updateFlyoutPosition();
+      },
+      // Fixed positioning lets the hover menu escape the sidebar's scroll clip.
+      subnavStyle: this.props.expanded
+        ? undefined
+        : {
+            position: 'fixed',
+            visibility: position && position.key === key ? 'visible' : 'hidden',
+            left: position && position.key === key ? position.left : 0,
+            top: position && position.key === key ? position.top : 0
+          }
+    };
+  }
+
+  isPlainClick(event) {
+    return (
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+    );
   }
 
   handleRegistryAndConnectsAndKsqlDBs(selectedCluster) {
@@ -232,16 +284,9 @@ class Sidebar extends Component {
   }
 
   changeSelectedConnect(connect) {
-    this.setState({ selectedConnect: connect, showConnects: false }, () => {
-      const { selectedConnect, selectedCluster } = this.state;
-      this.props.router.navigate(
-        {
-          pathname: `/ui/${selectedCluster}/connect/${selectedConnect}`,
-          selectedCluster
-        },
-        { replace: true }
-      );
-    });
+    // Navigation is handled by the <Link> inside listConnects.
+    // Only update sidebar UI state here to avoid a double navigate.
+    this.setState({ selectedConnect: connect, showConnects: false });
   }
 
   changeSelectedKsqlDB(ksqlDB) {
@@ -261,39 +306,25 @@ class Sidebar extends Component {
     const { selectedCluster } = this.state;
     const pathname = window.location.pathname;
     return (
-      <NavItem
-        eventKey={label}
-        className={pathname.includes(tab) ? 'active' : ''}
-        onClick={() => {
-          this.setState({ selectedTab: tab });
-          this.props.router.navigate(`/ui/${selectedCluster}/${tab}`, { replace: false });
-          return false;
-        }}
-      >
+      <NavItem eventKey={label} className={pathname.includes(tab) ? 'active' : ''}>
         <NavIcon>
           {' '}
-          <Link
-            to={`/ui/${selectedCluster}/${tab}`}
-            onClick={e => {
-              this.setState({ selectedTab: tab });
-              e.preventDefault();
-            }}
-          >
+          <span>
             <FontAwesomeIcon icon={icon} aria-hidden={true} />
-          </Link>
+          </span>
         </NavIcon>
         <NavText>
           {' '}
-          <Link
-            to={`/ui/${selectedCluster}/${tab}`}
-            onClick={e => {
-              this.setState({ selectedTab: tab });
-              e.preventDefault();
-            }}
-          >
-            {label}
-          </Link>
+          <span>{label}</span>
         </NavText>
+        <Link
+          className="sidebar-menu-link"
+          aria-label={label}
+          to={`/ui/${selectedCluster}/${tab}`}
+          onClick={event => {
+            if (this.isPlainClick(event)) this.setState({ selectedTab: tab });
+          }}
+        />
       </NavItem>
     );
   }
@@ -307,7 +338,6 @@ class Sidebar extends Component {
       showConnects,
       showKsqlDBs,
       selectedTab,
-      height,
       enableRegistry,
       registryType,
       enableConnect,
@@ -316,42 +346,54 @@ class Sidebar extends Component {
     const { expanded } = this.props;
     const roles = this.state.roles || {};
     const tag = sessionStorage.getItem('version');
+    const homePath = getHomePath(selectedCluster, roles);
     const { listConnects, listKsqlDBs, listClusters } = this.setClustersAndConnectsAndKsqlDBs();
+    const sidebarToggle = (
+      <button
+        type="button"
+        className="sidebar-toggle"
+        aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        aria-expanded={expanded}
+        title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        onClick={() => this.props.toggleSidebar(!expanded)}
+      >
+        <FontAwesomeIcon
+          icon={expanded ? faArrowRightFromBracket : faArrowRightToBracket}
+          flip={expanded ? 'horizontal' : undefined}
+          aria-hidden={true}
+        />
+      </button>
+    );
+
     return (
       <SideNav
+        onScrollCapture={this.updateFlyoutPosition}
         expanded={expanded}
-        onToggle={expanded => {
-          this.props.toggleSidebar(expanded);
-        }}
         style={{
-          background: 'black',
-          height: height,
+          height: '100vh',
           position: 'fixed',
-          paddingBottom: '60px',
-          ...(expanded ? { overflowY: 'auto' } : {})
+          paddingBottom: expanded && tag ? '100px' : '60px',
+          overflowX: 'hidden',
+          overflowY: 'auto'
         }}
       >
-        <SideNav.Toggle />
         <div className="logo-wrapper">
-          <span className="logo">
-            <svg>
-              <image xlinkHref={logoUrl}></image>
-            </svg>
-          </span>
-          <p
-            style={{
-              color: 'white',
-              fontStyle: 'Italic',
-              textAlign: 'center',
-              margin: '20px 0 0 0'
+          <Link
+            to={homePath}
+            aria-label="AKHQ home"
+            onClick={event => {
+              if (this.isPlainClick(event)) {
+                this.setState({ selectedTab: homePath.split('/')[3] });
+              }
             }}
           >
-            {''}
-            {this.props.expanded && tag}
-          </p>
+            <img className="logo" src={expanded ? logoUrl : iconUrl} alt="AKHQ" />
+          </Link>
+          {expanded && sidebarToggle}
         </div>
-        <SideNav.Nav defaultSelected={`${constants.TOPIC}`} style={{ background: 'black' }}>
-          <NavItem eventKey="cluster">
+        {!expanded && sidebarToggle}
+        <SideNav.Nav defaultSelected={`${constants.TOPIC}`}>
+          <NavItem eventKey="cluster" {...this.flyoutProps('cluster')}>
             <NavIcon>
               <FontAwesomeIcon icon={faDatabase} aria-hidden={true} />
             </NavIcon>
@@ -359,7 +401,7 @@ class Sidebar extends Component {
               <div
                 data-toggle="collapse"
                 aria-expanded={showClusters}
-                className="dropdown-toggle text-center"
+                className="dropdown-toggle text-center sidebar-dropdown-toggle"
                 onClick={() => {
                   this.setState({ showClusters: !showClusters, selectedTab: constants.CLUSTER });
                 }}
@@ -399,6 +441,7 @@ class Sidebar extends Component {
           {enableConnect && roles && roles.CONNECTOR && roles.CONNECTOR.includes('READ') && (
             <NavItem
               eventKey="connects"
+              {...this.flyoutProps('connects')}
               className={selectedTab === constants.CONNECT ? 'active' : ''}
             >
               <NavIcon>
@@ -409,7 +452,7 @@ class Sidebar extends Component {
                   to={`/ui/${selectedCluster}/connect/${selectedConnect}`}
                   data-toggle="collapse"
                   aria-expanded={showConnects}
-                  className="dropdown-toggle text-center"
+                  className="dropdown-toggle text-center sidebar-dropdown-toggle"
                   onClick={() => {
                     this.setState({ showConnects: !showConnects, selectedTab: constants.CONNECT });
                   }}
@@ -424,6 +467,7 @@ class Sidebar extends Component {
           {enableKsqlDB && roles && roles.KSQLDB && roles.KSQLDB.includes('READ') && (
             <NavItem
               eventKey="ksqlDBs"
+              {...this.flyoutProps('ksqlDBs')}
               className={selectedTab === constants.KSQLDB ? 'active' : ''}
             >
               <NavIcon>
@@ -434,7 +478,7 @@ class Sidebar extends Component {
                   to={`/ui/${selectedCluster}/ksqldb/${selectedKsqlDB}`}
                   data-toggle="collapse"
                   aria-expanded={showKsqlDBs}
-                  className="dropdown-toggle text-center"
+                  className="dropdown-toggle text-center sidebar-dropdown-toggle"
                   onClick={() => {
                     this.setState({ showKsqlDBs: !showKsqlDBs, selectedTab: constants.KSQLDB });
                   }}
@@ -448,6 +492,11 @@ class Sidebar extends Component {
           )}
           {this.renderMenuItem(faGear, constants.SETTINGS, 'Settings')}
         </SideNav.Nav>
+        {expanded && tag && (
+          <p className="sidebar-version" title={tag}>
+            {tag}
+          </p>
+        )}
       </SideNav>
     );
   }

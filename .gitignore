@@ -43,7 +43,6 @@ src/main/*/*-*.yml
 connects-plugins/
 
 ### Docs
-docs/contributors.html
 
 ## Docker
 docker-compose.override.yml
@@ -54,11 +53,9 @@ helm/akhq/LICENSE
 
 ## Docs
 docs/node_modules
-docs/.vuepress/.temp
-docs/.vuepress/.cache
-docs/.vuepress/public/contributors.html
-docs/.vuepress/dist
 
 /.factorypath
 /client/.settings
 .DS_Store
+docs/dist
+docs/.astro

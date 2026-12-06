@@ -92,8 +92,14 @@ extraVolumeMounts: []
 
 # Specify ServiceAccount for pod
 serviceAccountName: null
+# Pod-level override for automounting the service account token.
+# Leave unset to preserve the Kubernetes or ServiceAccount default.
+automountServiceAccountToken: null
 serviceAccount:
   create: false
+  # Set to true or false to configure the created ServiceAccount explicitly.
+  # Leave unset to preserve the Kubernetes default.
+  automountServiceAccountToken: null
   #annotations:
   #  eks.amazonaws.com/role-arn: arn:aws:iam::123456789000:role/iam-role-name-here
 
@@ -153,6 +159,28 @@ ingress:
   #    hosts:
   #      - akhq.demo.com
 
+httpRoute:
+  enabled: false
+  annotations: {}
+  labels: {}
+  paths:
+    - /
+  pathType: "PathPrefix"
+  hostnames:
+    - akhq.demo.com
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: gateway-name
+      namespace: gateway-namespace
+  filters: []
+  # Example filters:
+  # - type: RequestHeaderModifier
+  #   requestHeaderModifier:
+  #     add:
+  #       - name: X-Custom-Header
+  #         value: custom-value
+
 ### Readiness / Liveness probe config.
 ### ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-probes/
 readinessProbe:
@@ -196,3 +224,11 @@ affinity: {}
 networkPolicy:
   enabled: true
   labels: {}
+
+gke:
+  healthCheckPolicy:
+    enabled: false
+    checkIntervalSec: 5
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 2

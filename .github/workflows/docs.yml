@@ -4,48 +4,42 @@ on:
   push:
     branches:
       - dev
+  repository_dispatch:
+    types: [ akhq-release-docs ]
 
 jobs:
   check:
     name: Docs
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.client_payload.sha || github.sha }}
 
       # Setup
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
           cache-dependency-path: docs/package-lock.json
 
       # Build
       - name: Build
         working-directory: docs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npm install
-          node_modules/.bin/githubcontrib --repo akhq --owner tchiotludo --format html --sortOrder desc > .vuepress/public/contributors.html
+          npm ci
           npm run build
-          echo "akhq.io" > .vuepress/dist/CNAME
-
-      # Copy for helm
-      - name: Add some files
-        run: |
-          cp LICENSE helm/akhq/LICENSE
-          cp README.md helm/akhq/README.md
-
-      # Helm charts
-      - uses: J12934/helm-gh-pages-action@master
-        with:
-          access-token: ${{ secrets.GITHUB_PERSONAL_TOKEN }}
-          charts-folder: "helm"
-          deploy-branch: helm
+          echo "akhq.io" > dist/CNAME
 
       # Clone helm charts
       - name: Clone helm charts
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: helm
           path: tmp-helm
@@ -54,14 +48,14 @@ jobs:
       - name: Add helm charts
         run: |
           rm -rf tmp-helm/.git
-          cp -R tmp-helm/* docs/.vuepress/dist/
+          cp -R tmp-helm/* docs/dist/
 
       # Deploy
       - name: Deploy
         uses: peaceiris/actions-gh-pages@v4
         with:
-          personal_token: ${{ secrets.GITHUB_PERSONAL_TOKEN }}
-          publish_dir: docs/.vuepress/dist/
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: docs/dist/
 
       # Slack
       - name: Slack notification

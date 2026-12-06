@@ -47,6 +47,9 @@ public class AkhqController extends AbstractController {
     private UIOptions uIOptions;
 
     @Inject
+    private SearchExpressionConfig searchExpressionConfig;
+
+    @Inject
     @Nullable
     private HeaderAuth headerAuth;
 
@@ -197,7 +200,7 @@ public class AkhqController extends AbstractController {
             "  <link rel=\"shortcut icon\" type=\"image/png\" href=\"/static/icon_black.png\" />\n" +
             "  <meta name='viewport' content='width=device-width, minimum-scale=1, initial-scale=1, user-scalable=yes'/>\n" +
             "  <link href=\"https://fonts.googleapis.com/css?family=Open+Sans:300,600&display=swap\" rel=\"stylesheet\">\n" +
-            "  <script src='https://unpkg.com/rapidoc/dist/rapidoc-min.js'></script>\n" +
+            "  <script src='https://unpkg.com/rapidoc@9.3.8/dist/rapidoc-min.js'></script>\n" +
             "</head>\n" +
             "<body>\n" +
             "  <rapi-doc id='rapidoc'\n" +
@@ -237,6 +240,17 @@ public class AkhqController extends AbstractController {
             .findAny();
     }
 
+    @Secured(SecurityRule.IS_ANONYMOUS)
+    @Get("api/search-limits")
+    @Operation(tags = {"AKHQ"}, summary = "Get the limits applied to structured topic data searches")
+    public SearchLimits searchLimits() {
+        return new SearchLimits(
+            searchExpressionConfig.getMaxGroups(),
+            searchExpressionConfig.getMaxConditions(),
+            searchExpressionConfig.getMaxValueLength()
+        );
+    }
+
     private List<AuthUser.AuthPermissions> expandRoles(List<Group> groupBindings) {
         SecurityProperties securityProperties = applicationContext.getBean(SecurityProperties.class);
 
@@ -267,6 +281,16 @@ public class AkhqController extends AbstractController {
 
         // Authentication enabled and user logged in
         return expandRoles(getUserGroups());
+    }
+
+    @AllArgsConstructor
+    @NoArgsConstructor
+    @Getter
+    @Introspected
+    public static class SearchLimits {
+        private int maxGroups;
+        private int maxConditions;
+        private int maxValueLength;
     }
 
     @AllArgsConstructor
