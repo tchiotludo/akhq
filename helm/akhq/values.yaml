@@ -92,8 +92,14 @@ extraVolumeMounts: []
 
 # Specify ServiceAccount for pod
 serviceAccountName: null
+# Pod-level override for automounting the service account token.
+# Leave unset to preserve the Kubernetes or ServiceAccount default.
+automountServiceAccountToken: null
 serviceAccount:
   create: false
+  # Set to true or false to configure the created ServiceAccount explicitly.
+  # Leave unset to preserve the Kubernetes default.
+  automountServiceAccountToken: null
   #annotations:
   #  eks.amazonaws.com/role-arn: arn:aws:iam::123456789000:role/iam-role-name-here
 
