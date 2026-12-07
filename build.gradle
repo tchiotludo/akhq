@@ -118,11 +118,11 @@ dependencies {
     implementation("io.micronaut.cache:micronaut-cache-core")
     implementation("io.micronaut.cache:micronaut-cache-caffeine")
     constraints {
-        implementation("tools.jackson.core:jackson-databind:3.2.4") {
+        implementation("tools.jackson.core:jackson-databind:3.3.0") {
             because("micronaut-mcp-server-java-sdk 2.1.0 uses the vulnerable 3.2.3")
         }
     }
-    implementation("io.micronaut.mcp:micronaut-mcp-server-java-sdk:2.1.0")
+    implementation("io.micronaut.mcp:micronaut-mcp-server-java-sdk:2.2.0")
 
     // kafka
     implementation("org.apache.kafka:kafka_" + kafkaScalaVersion + ":" + kafkaVersion)
@@ -134,7 +134,7 @@ dependencies {
     implementation("org.apache.kafka:kafka-coordinator-common:" + kafkaVersion)
 
     // Prefer relocated LZ4 provider explicitly
-    implementation("at.yawk.lz4:lz4-java:1.14.1")
+    implementation("at.yawk.lz4:lz4-java:1.15.0")
 
     implementation("io.confluent.ksql:ksqldb-api-client:${confluentVersion}")
     implementation("io.confluent:kafka-schema-registry-client:${confluentVersion}")
@@ -144,8 +144,8 @@ dependencies {
     implementation("io.confluent:kafka-client-plugins:${confluentVersion}-ce")
 
     // strimzi
-    implementation("io.strimzi:kafka-oauth-common:0.18.1")
-    implementation("io.strimzi:kafka-oauth-client:0.18.1")
+    implementation("io.strimzi:kafka-oauth-common:0.18.2")
+    implementation("io.strimzi:kafka-oauth-client:0.18.2")
 
     // log
     implementation("org.slf4j:slf4j-api:2.0.20")
@@ -155,7 +155,7 @@ dependencies {
     // utils
     implementation("org.codehaus.httpcache4j.uribuilder:uribuilder:2.0.0")
     implementation("com.google.guava:guava:33.8.0-jre")
-    implementation("com.google.re2j:re2j:1.8")
+    implementation("com.google.re2j:re2j:1.9")
     implementation("com.google.code.gson:gson:2.15.0")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
@@ -164,7 +164,7 @@ dependencies {
     implementation("org.apache.avro:avro:1.12.2")
 
     // jackson-module-scala
-    implementation("com.fasterxml.jackson.module:jackson-module-scala_2.13:2.22.4")
+    implementation("com.fasterxml.jackson.module:jackson-module-scala_2.13:2.23.0")
 
     // protobuf
     implementation("com.google.protobuf:protobuf-java:4.36.2")
@@ -181,7 +181,7 @@ dependencies {
     // Password hashing
     implementation("org.mindrot:jbcrypt:0.4")
 
-    implementation("org.apache.groovy:groovy-all:6.0.0")
+    implementation("org.apache.groovy:groovy-all:6.0.1")
     // api
 
     // client
