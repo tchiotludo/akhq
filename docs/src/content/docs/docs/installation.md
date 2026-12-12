@@ -38,6 +38,7 @@ helm repo add akhq https://akhq.io/
 ```sh
 helm upgrade --install akhq akhq/akhq
 ```
+* Or install the chart straight from the OCI registry: `helm upgrade --install akhq oci://ghcr.io/tchiotludo/akhq/charts`
 #### Requirements
 
 * Chart version >=0.1.1 requires Kubernetes version >=1.14
