@@ -14,7 +14,9 @@ import io.confluent.kafka.schemaregistry.json.JsonSchemaProvider;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchemaProvider;
 import io.confluent.ksql.api.client.Client;
 import io.confluent.ksql.api.client.ClientOptions;
+import jakarta.annotation.PreDestroy;
 import jakarta.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
 import jakarta.inject.Singleton;
 import org.akhq.configs.AbstractProperties;
 import org.akhq.configs.Connection;
@@ -29,11 +31,16 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.codehaus.httpcache4j.uri.URIBuilder;
 import org.akhq.clients.connect.KafkaConnectApiClient;
 
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Singleton
+@Slf4j
 public class KafkaModule {
+    private static final String ADMIN_CLIENT_THREAD_PREFIX = "kafka-admin-client-thread";
+
     @Inject
     private List<Connection> connections;
 
@@ -114,18 +121,84 @@ public class KafkaModule {
         return props;
     }
 
-    private final Map<String, AdminClient> adminClient = new HashMap<>();
+    private record AdminClientHolder(AdminClient client, Thread networkThread) {
+        boolean isAlive() {
+            return networkThread == null || networkThread.isAlive();
+        }
+    }
+
+    private final Map<String, AdminClientHolder> adminClient = new ConcurrentHashMap<>();
 
     public AdminClient getAdminClient(String clusterId) throws InvalidClusterException {
         if (!this.clusterExists(clusterId)) {
             throw new InvalidClusterException(INVALID_CLUSTER + clusterId + "'");
         }
 
-        if (!this.adminClient.containsKey(clusterId)) {
-            this.adminClient.put(clusterId, AdminClient.create(this.getAdminProperties(clusterId)));
-        }
+        return this.adminClient.compute(clusterId, (id, holder) -> {
+            if (holder != null && holder.isAlive()) {
+                return holder;
+            }
 
-        return this.adminClient.get(clusterId);
+            if (holder != null) {
+                log.warn("AdminClient network thread for cluster '{}' has exited, recreating the AdminClient", id);
+                closeQuietly(holder.client());
+            }
+
+            return createAdminClient(id);
+        }).client();
+    }
+
+    private AdminClientHolder createAdminClient(String clusterId) {
+        AdminClient client = AdminClient.create(this.getAdminProperties(clusterId));
+
+        return new AdminClientHolder(client, findAdminClientNetworkThread(client));
+    }
+
+    /**
+     * The AdminClient does not expose its network thread. Once this thread dies (fatal error, OOM...),
+     * every call fails with "The AdminClient thread has exited." forever, so we keep a reference on it
+     * to detect it and recreate the client.
+     */
+    private static Thread findAdminClientNetworkThread(AdminClient client) {
+        try {
+            String clientId = client.metrics()
+                .keySet()
+                .stream()
+                .map(metricName -> metricName.tags().get("client-id"))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+
+            if (clientId == null) {
+                return null;
+            }
+
+            String threadName = ADMIN_CLIENT_THREAD_PREFIX + " | " + clientId;
+
+            return Thread.getAllStackTraces()
+                .keySet()
+                .stream()
+                .filter(thread -> threadName.equals(thread.getName()))
+                .findFirst()
+                .orElse(null);
+        } catch (Exception e) {
+            log.debug("Unable to find AdminClient network thread", e);
+            return null;
+        }
+    }
+
+    private static void closeQuietly(AdminClient client) {
+        try {
+            client.close(Duration.ZERO);
+        } catch (Exception e) {
+            log.debug("Error while closing AdminClient", e);
+        }
+    }
+
+    @PreDestroy
+    public void close() {
+        this.adminClient.values().forEach(holder -> closeQuietly(holder.client()));
+        this.adminClient.clear();
     }
 
     public KafkaConsumer<byte[], byte[]> getConsumer(String clusterId) throws InvalidClusterException {
