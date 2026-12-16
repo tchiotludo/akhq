@@ -1,9 +1,11 @@
 package org.akhq.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.apache.kafka.clients.admin.SharePartitionOffsetInfo;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 
 import java.util.Optional;
@@ -69,6 +71,26 @@ public class TopicPartition {
             } else {
                 return Optional.empty();
             }
+        }
+    }
+
+    @ToString
+    @EqualsAndHashCode(callSuper=true)
+    @Getter
+    @NoArgsConstructor
+    public static class ShareGroupOffset extends TopicPartition {
+        private Optional<Long> startOffset;
+        private Optional<Long> lag;
+
+        @JsonIgnore
+        public ShareGroupOffset(
+            org.apache.kafka.common.TopicPartition topicPartition,
+            SharePartitionOffsetInfo offsetInfo
+        ) {
+            super(topicPartition);
+
+            this.startOffset = offsetInfo != null ? Optional.of(offsetInfo.startOffset()) : Optional.empty();
+            this.lag = offsetInfo != null ? offsetInfo.lag() : Optional.empty();
         }
     }
 }

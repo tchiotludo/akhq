@@ -12,7 +12,9 @@ import org.testcontainers.utility.DockerImageName;
 
 @Slf4j
 public class SingleNodeKafkaCluster implements BeforeTestExecutionCallback, AfterTestExecutionCallback {
-    private static final String DEFAULT_KAFKA_IMAGE = "confluentinc/cp-kafka:8.1.0";
+    // Share groups are on by default from Kafka 4.2. The other images stay on 8.1.0: on 8.4.1 the ksqlDB version
+    // assertions and the Connect connector creation tests fail
+    private static final String DEFAULT_KAFKA_IMAGE = "confluentinc/cp-kafka:8.4.1";
     private static final String DEFAULT_SCHEMA_REGISTRY_IMAGE = "confluentinc/cp-schema-registry:8.1.0";
     private static final String DEFAULT_KAFKA_CONNECT_IMAGE = "confluentinc/cp-kafka-connect:8.1.0";
     private static final String DEFAULT_KSQLDB_IMAGE = "confluentinc/cp-ksqldb-server:8.1.0";
@@ -44,6 +46,8 @@ public class SingleNodeKafkaCluster implements BeforeTestExecutionCallback, Afte
             .withEnv("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1")
             .withEnv("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1")
             .withEnv("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1")
+            .withEnv("KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR", "1")
+            .withEnv("KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR", "1")
             .withStartupTimeout(java.time.Duration.ofMinutes(2))
             .withReuse(false);
         kafka.start();
