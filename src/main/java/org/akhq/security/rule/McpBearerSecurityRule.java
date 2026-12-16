@@ -14,7 +14,9 @@ import org.akhq.security.authentication.mcp.McpOauthRequestMatcher;
 import org.reactivestreams.Publisher;
 import reactor.core.publisher.Mono;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.stream.Stream;
 
 @Singleton
 @Requires(property = "akhq.security.mcp-oauth.enabled", value = "true")
@@ -53,13 +55,26 @@ public class McpBearerSecurityRule extends AbstractSecurityRule<HttpRequest<?>> 
             return true;
         }
 
-        Object scopes = authentication.getAttributes().get("scope");
+        // Entra ID advertises "api://<app-id>/<scope>" but puts only "<scope>" in the "scp" claim.
+        String required = shortScopeName(requiredScope);
+        return Stream.of("scope", "scp")
+            .map(claim -> authentication.getAttributes().get(claim))
+            .flatMap(McpBearerSecurityRule::scopeValues)
+            .map(McpBearerSecurityRule::shortScopeName)
+            .anyMatch(required::equals);
+    }
+
+    private static Stream<String> scopeValues(Object scopes) {
         if (scopes instanceof String scope) {
-            return java.util.Arrays.asList(scope.split("\\s+")).contains(requiredScope);
+            return Arrays.stream(scope.trim().split("\\s+"));
         }
         if (scopes instanceof Collection<?> scopeList) {
-            return scopeList.stream().map(String::valueOf).anyMatch(requiredScope::equals);
+            return scopeList.stream().map(String::valueOf);
         }
-        return false;
+        return Stream.empty();
+    }
+
+    private static String shortScopeName(String scope) {
+        return scope.substring(scope.lastIndexOf('/') + 1);
     }
 }

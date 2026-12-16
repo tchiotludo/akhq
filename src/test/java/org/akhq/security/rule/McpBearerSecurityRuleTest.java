@@ -71,6 +71,26 @@ class McpBearerSecurityRuleTest {
         );
     }
 
+    @Test
+    void allowsEntraIdScpClaimWithFullyQualifiedRequiredScope() {
+        assertEquals(
+            SecurityRuleResult.UNKNOWN,
+            check(rule("api://akhq-client-id/akhq.mcp.read"), HttpRequest.POST("/mcp", ""), mcpAuthentication(Map.of("scp", "akhq.mcp.read")))
+        );
+        assertEquals(
+            SecurityRuleResult.UNKNOWN,
+            check(rule("akhq.mcp.read"), HttpRequest.POST("/mcp", ""), mcpAuthentication(Map.of("scp", "User.Read akhq.mcp.read")))
+        );
+    }
+
+    @Test
+    void rejectsEntraIdScpClaimMissingTheRequiredScope() {
+        assertEquals(
+            SecurityRuleResult.REJECTED,
+            check(rule("api://akhq-client-id/akhq.mcp.read"), HttpRequest.POST("/mcp", ""), mcpAuthentication(Map.of("scp", "User.Read")))
+        );
+    }
+
     private SecurityRuleResult check(McpBearerSecurityRule rule, HttpRequest<?> request, Authentication authentication) {
         return Mono.from(rule.check(request, authentication)).block();
     }
