@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -154,6 +155,28 @@ public class ContentUtilsTest {
         assertEquals(Short.class, ContentUtils.convertToObject(new byte[] {(byte) 0xB1, 0, 0}).getClass());
         assertEquals(Short.class, ContentUtils.convertToObject(new byte[] {(byte) 0x83, 0}).getClass());
         assertEquals(Long.class, ContentUtils.convertToObject(new byte[] {(byte) 0x83, 0, 0, 0, 0, 0, 0, 0, 0, 0}).getClass());
+    }
+
+    @Test
+    void testValidUtf8IsNeverDecodedAsAmqp() {
+        // AMQP markers are UTF-8 continuation bytes, so no valid UTF-8 string can be mistaken for an AMQP value
+        Random random = new Random(42);
+        for (int i = 0; i < 10_000; i++) {
+            StringBuilder value = new StringBuilder();
+            int length = random.nextInt(200);
+            while (value.length() < length) {
+                int codePoint = random.nextInt(random.nextBoolean() ? 0x80 : Character.MAX_CODE_POINT + 1);
+                boolean control = codePoint < 0x20 && codePoint != '\t' && codePoint != '\n' && codePoint != '\r';
+                // 2-byte characters (U+0080 to U+07FF) are skipped: isValidUTF8 rejects them, which is a separate issue
+                boolean twoBytes = codePoint >= 0x80 && codePoint <= 0x7FF;
+                if (!control && !twoBytes && codePoint != 0x7F && !(codePoint >= 0xD800 && codePoint <= 0xDFFF)) {
+                    value.appendCodePoint(codePoint);
+                }
+            }
+
+            String expected = value.toString();
+            assertEquals(expected, ContentUtils.convertToObject(expected.getBytes(StandardCharsets.UTF_8)));
+        }
     }
 
     @Test
