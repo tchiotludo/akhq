@@ -27,7 +27,8 @@ class TopicPartitions extends Root {
       return {
         id: partition.id,
         leader: partition.leader.id,
-        replicas: partition.nodes,
+        // Some Kafka-compatible brokers (e.g. Azure Event Hubs) report no replica nodes.
+        replicas: partition.nodes || [],
         offsets: (
           <label>
             {partition.firstOffset} ⤑ {partition.lastOffset}
