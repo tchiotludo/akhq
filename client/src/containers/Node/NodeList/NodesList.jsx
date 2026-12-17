@@ -2,70 +2,142 @@ import React from 'react';
 import Header from '../../Header';
 import Table from '../../../components/Table';
 import * as constants from '../../../utils/constants';
-import { uriNodes, uriNodePartitions } from '../../../utils/endpoints';
+import { uriNodes, uriNodePartitions, uriNodeQuorum } from '../../../utils/endpoints';
 import Root from '../../../components/Root';
 import { withRouter } from '../../../utils/withRouter';
+import MetadataQuorum from './MetadataQuorum';
+import { NodeRoles } from './NodeRoles';
 
-class NodesList extends Root {
+export class NodesList extends Root {
+  requestGeneration = 0;
+
   state = {
     data: [],
     selectedCluster: '',
-    loading: true
+    loading: true,
+    quorum: null,
+    quorumLoading: true,
+    nodeError: false,
+    zkControllerId: null
   };
 
   componentDidMount() {
     this.getNodes();
   }
 
-  async getNodes() {
-    let nodes = [];
-    const { clusterId } = this.props.params;
-    nodes = await this.getApi(uriNodes(clusterId));
-    this.handleData(nodes.data);
-    this.setState({ selectedCluster: clusterId });
+  componentDidUpdate(prevProps) {
+    if (prevProps.params.clusterId !== this.props.params.clusterId) this.getNodes();
   }
 
-  handleData(nodes) {
+  componentWillUnmount() {
+    this.requestGeneration += 1;
+    super.componentWillUnmount();
+  }
+
+  async getNodes() {
+    const { clusterId } = this.props.params;
+    const generation = ++this.requestGeneration;
+    this.setState({
+      selectedCluster: clusterId,
+      data: [],
+      quorum: null,
+      loading: true,
+      quorumLoading: true,
+      nodeError: false,
+      zkControllerId: null
+    });
+
+    // Quorum failures must not hide the broker list or its details links.
+    const quorumRequest = this.getApi(uriNodeQuorum(clusterId))
+      .then(result => {
+        if (generation === this.requestGeneration)
+          this.setState({ quorum: result.data, quorumLoading: false });
+      })
+      .catch(() => {
+        if (generation === this.requestGeneration)
+          this.setState({ quorum: { status: 'UNAVAILABLE' }, quorumLoading: false });
+      });
+    const nodesRequest = this.getApi(uriNodes(clusterId))
+      .then(result => {
+        if (generation === this.requestGeneration) return this.handleData(result.data, generation);
+      })
+      .catch(() => {
+        if (generation === this.requestGeneration)
+          this.setState({ loading: false, nodeError: true });
+      });
+    await Promise.all([quorumRequest, nodesRequest]);
+  }
+
+  async handleData(nodes, generation = this.requestGeneration) {
     const { clusterId } = this.props.params;
     let tableNodes = {};
     const setState = () => {
-      this.setState({ data: Object.values(tableNodes), loading: false });
+      if (generation === this.requestGeneration)
+        this.setState({
+          data: Object.values(tableNodes),
+          loading: false,
+          zkControllerId: nodes.controller?.id ?? null
+        });
     };
 
     nodes.nodes.forEach(node => {
       tableNodes[node.id] = {
-        id: JSON.stringify(node.id) || '',
-        host: `${node.host}:${node.port}` || '',
+        id: node.id,
+        host: `${node.host}:${node.port}`,
         rack: node.rack || '',
-        controller: nodes.controller && nodes.controller.id === node.id ? 'True' : 'False' || '',
         partition: undefined
       };
     });
 
     setState();
 
-    this.getApi(uriNodePartitions(clusterId)).then(value => {
-      for (let node of value.data) {
-        const topicNode = tableNodes[node.id];
-        tableNodes[node.id].partition = topicNode
-          ? node.countLeader +
-            ' (' +
-            ((node.countLeader / node.totalPartitions) * 100).toFixed(2) +
-            '%)'
-          : '';
-      }
+    await this.getApi(uriNodePartitions(clusterId))
+      .then(value => {
+        Object.values(tableNodes).forEach(node => {
+          node.partition = '0 (0.00%)';
+        });
+        for (let node of value.data) {
+          const topicNode = tableNodes[node.id];
+          if (!topicNode) continue;
+          topicNode.partition =
+            node.totalPartitions > 0
+              ? node.countLeader +
+                ' (' +
+                ((node.countLeader / node.totalPartitions) * 100).toFixed(2) +
+                '%)'
+              : '0 (0.00%)';
+        }
 
-      setState();
-    });
+        setState();
+      })
+      .catch(() => {
+        // Partition statistics are optional; keep the broker and quorum information visible.
+        Object.values(tableNodes).forEach(node => {
+          node.partition = 'Unavailable';
+        });
+        setState();
+      });
 
     return Object.values(tableNodes);
   }
 
   render() {
-    const { data, selectedCluster, loading } = this.state;
+    const { data, selectedCluster, loading, quorum, quorumLoading, nodeError, zkControllerId } =
+      this.state;
+    const brokerIds = loading || nodeError ? null : new Set(data.map(node => node.id));
+    // On ZooKeeper clusters the broker-reported controller is the real one; on KRaft it is
+    // an arbitrary broker, so only quorum voters count as controllers.
+    const controllerIds =
+      quorum?.status === 'AVAILABLE'
+        ? new Set(quorum.voters.map(voter => voter.id))
+        : quorum?.status === 'UNSUPPORTED'
+          ? new Set(zkControllerId === null ? [] : [zkControllerId])
+          : null;
     return (
       <div>
         <Header title="Nodes" />
+        {nodeError && <p role="alert">Broker information could not be loaded.</p>}
+        <h2>Brokers</h2>
         <Table
           loading={loading}
           columns={[
@@ -75,28 +147,26 @@ class NodesList extends Root {
               colName: 'Id',
               type: 'text',
               sortable: true,
-              cell: (obj, col) => {
-                return <span className="badge bg-info">{obj[col.accessor] || ''}</span>;
-              }
+              cell: (obj, col) => obj[col.accessor] ?? ''
+            },
+            {
+              id: 'roles',
+              colName: 'Observed roles',
+              type: 'text',
+              sortable: false,
+              cell: obj => <NodeRoles broker={true} controller={controllerIds?.has(obj.id)} />
             },
             {
               id: 'host',
               accessor: 'host',
-              colName: 'Host',
-              type: 'text',
-              sortable: true
-            },
-            {
-              id: 'controller',
-              accessor: 'controller',
-              colName: 'Controller',
+              colName: 'Broker endpoint',
               type: 'text',
               sortable: true
             },
             {
               id: 'partition',
               accessor: 'partition',
-              colName: 'Partitions (% of total)',
+              colName: 'Partition leaders (% of total)',
               type: 'text',
               sortable: false
             },
@@ -115,6 +185,7 @@ class NodesList extends Root {
           actions={[constants.TABLE_DETAILS]}
           detailsHref={id => `/ui/${selectedCluster}/node/${id}`}
         />
+        <MetadataQuorum quorum={quorum} loading={quorumLoading} brokerIds={brokerIds} />
       </div>
     );
   }
