@@ -6,6 +6,7 @@ import com.amazonaws.services.schemaregistry.utils.AvroRecordType;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.rest.RestService;
+import io.confluent.kafka.schemaregistry.client.rest.entities.ContextId;
 import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference;
 import io.confluent.kafka.schemaregistry.client.rest.entities.requests.ConfigUpdateRequest;
 import io.confluent.kafka.schemaregistry.client.rest.entities.requests.RegisterSchemaResponse;
@@ -13,15 +14,14 @@ import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientExcept
 import io.confluent.kafka.schemaregistry.json.JsonSchema;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import io.confluent.kafka.schemaregistry.utils.JacksonMapper;
-import io.confluent.kafka.serializers.KafkaAvroDeserializer;
-import io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer;
-import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
+import io.confluent.kafka.schemaregistry.utils.QualifiedSubject;
 import org.akhq.configs.Connection;
 import org.akhq.configs.SchemaRegistryType;
 import org.akhq.models.Schema;
 import org.akhq.models.audit.SchemaAuditEvent;
 import org.akhq.modules.AuditModule;
 import org.akhq.modules.KafkaModule;
+import org.akhq.modules.schemaregistry.SchemaDeserializers;
 import org.akhq.utils.PagedList;
 import org.akhq.utils.Pagination;
 import org.apache.kafka.common.serialization.Deserializer;
@@ -34,6 +34,7 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
@@ -46,9 +47,9 @@ public class SchemaRegistryRepository extends AbstractRepository {
 
     @Inject
     private AuditModule auditModule;
-    private final Map<String, Deserializer> kafkaAvroDeserializers = new HashMap<>();
-    private final Map<String, Deserializer> kafkaJsonDeserializers = new HashMap<>();
-    private final Map<String, Deserializer> kafkaProtoDeserializers = new HashMap<>();
+
+    private record DeserializerKey(String clusterId, boolean isKey) {}
+    private final Map<DeserializerKey, SchemaDeserializers> deserializers = new ConcurrentHashMap<>();
     private final Map<String, Deserializer> awsGlueKafkaDeserializers = new HashMap<>();
 
 
@@ -135,6 +136,25 @@ public class SchemaRegistryRepository extends AbstractRepository {
             .stream()
             .map(v -> new Schema(id, v.getSubject(), v.getVersion()))
             .collect(Collectors.toList());
+    }
+
+    public List<Schema> getSubjectsBySchemaGuid(String clusterId, UUID guid) throws IOException, RestClientException {
+        RestService registry = kafkaModule.getRegistryRestClient(clusterId);
+        if (registry == null) {
+            return List.of();
+        }
+        List<Schema> subjects = new ArrayList<>();
+        for (ContextId contextId : registry.getAllContextIds(guid.toString())) {
+            int id = contextId.getId();
+            String context = QualifiedSubject.normalizeContext(contextId.getContext());
+            var versions = context == null || context.isEmpty()
+                ? registry.getAllVersionsById(id)
+                : registry.getAllVersionsById(id, context);
+            for (var version : versions) {
+                subjects.add(new Schema(id, version.getSubject(), version.getVersion()));
+            }
+        }
+        return subjects;
     }
 
     public Optional<Schema> getById(String clusterId, Integer id) throws IOException, RestClientException, ExecutionException, InterruptedException {
@@ -276,64 +296,34 @@ public class SchemaRegistryRepository extends AbstractRepository {
         auditModule.save(SchemaAuditEvent.updateSchemaCompatibility(clusterId, subject, null, config.getCompatibilityLevel().name()));
     }
 
-    public Deserializer getKafkaAvroDeserializer(String clusterId) {
-        if (!this.kafkaAvroDeserializers.containsKey(clusterId)) {
-            Deserializer deserializer;
-            SchemaRegistryType schemaRegistryType = getSchemaRegistryType(clusterId);
-            if (schemaRegistryType == SchemaRegistryType.TIBCO) {
-                try {
-                    deserializer = (Deserializer) Class.forName("com.tibco.messaging.kafka.avro.AvroDeserializer").getDeclaredConstructor().newInstance();
-                    Map<String, String> config = new HashMap<>();
-                    config.put("schema.registry.url", this.kafkaModule.getConnection(clusterId).getSchemaRegistry().getUrl());
-                    if (this.kafkaModule.getConnection(clusterId).getSchemaRegistry().getBasicAuthUsername() != null) {
-                        config.put("ftl.username", this.kafkaModule.getConnection(clusterId).getSchemaRegistry().getBasicAuthUsername());
-                        config.put("ftl.password", this.kafkaModule.getConnection(clusterId).getSchemaRegistry().getBasicAuthPassword());
-                    }
-                    config.putAll(this.kafkaModule.getConnection(clusterId).getProperties());
-                    deserializer.configure(config, false);
-                } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException | ClassNotFoundException e) {
-                    throw new IllegalArgumentException("Configured schema registry type was 'tibco', but TIBCO Avro client library not found on classpath");
-                }
-            } else {
-                deserializer = new KafkaAvroDeserializer(this.kafkaModule.getRegistryClient(clusterId));
+    public SchemaDeserializers getDeserializers(String clusterId, boolean isKey) {
+        Connection.SchemaRegistry registry = kafkaModule.getConnection(clusterId).getSchemaRegistry();
+        boolean confluent = registry != null && registry.getType() == SchemaRegistryType.CONFLUENT;
+        return deserializers.computeIfAbsent(new DeserializerKey(clusterId, confluent && isKey), key -> {
+            if (registry != null && registry.getType() == SchemaRegistryType.TIBCO) {
+                return new SchemaDeserializers(tibcoDeserializer(clusterId, registry), null, null);
             }
-
-            this.kafkaAvroDeserializers.put(clusterId, deserializer);
-        }
-
-        return this.kafkaAvroDeserializers.get(clusterId);
+            return SchemaDeserializers.confluent(kafkaModule.getRegistryClient(clusterId),
+                registry == null ? null : registry.getUrl(), key.isKey());
+        });
     }
 
-    public Deserializer getKafkaJsonDeserializer(String clusterId) {
-        if (!this.kafkaJsonDeserializers.containsKey(clusterId)) {
-            Deserializer deserializer;
-            SchemaRegistryType schemaRegistryType = getSchemaRegistryType(clusterId);
-            if (schemaRegistryType == SchemaRegistryType.TIBCO) {
-                throw new IllegalArgumentException("Configured schema registry type was 'tibco', but TIBCO JSON client is not supported");
-            } else {
-                deserializer = new KafkaJsonSchemaDeserializer(this.kafkaModule.getRegistryClient(clusterId));
+    private Deserializer<?> tibcoDeserializer(String clusterId, Connection.SchemaRegistry registry) {
+        try {
+            Deserializer<?> deserializer = (Deserializer<?>) Class.forName("com.tibco.messaging.kafka.avro.AvroDeserializer")
+                .getDeclaredConstructor().newInstance();
+            Map<String, String> config = new HashMap<>();
+            config.put("schema.registry.url", registry.getUrl());
+            if (registry.getBasicAuthUsername() != null) {
+                config.put("ftl.username", registry.getBasicAuthUsername());
+                config.put("ftl.password", registry.getBasicAuthPassword());
             }
-
-            this.kafkaJsonDeserializers.put(clusterId, deserializer);
+            config.putAll(kafkaModule.getConnection(clusterId).getProperties());
+            deserializer.configure(config, false);
+            return deserializer;
+        } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException | ClassNotFoundException e) {
+            throw new IllegalArgumentException("Configured schema registry type was 'tibco', but TIBCO Avro client library not found on classpath");
         }
-
-        return this.kafkaJsonDeserializers.get(clusterId);
-    }
-
-    public Deserializer getKafkaProtoDeserializer(String clusterId) {
-        if (!this.kafkaProtoDeserializers.containsKey(clusterId)) {
-            Deserializer deserializer;
-            SchemaRegistryType schemaRegistryType = getSchemaRegistryType(clusterId);
-            if (schemaRegistryType == SchemaRegistryType.TIBCO) {
-                throw new IllegalArgumentException("Configured schema registry type was 'tibco', but TIBCO PROTOBUF client is not supported");
-            } else {
-                deserializer = new KafkaProtobufDeserializer(this.kafkaModule.getRegistryClient(clusterId));
-            }
-
-            this.kafkaProtoDeserializers.put(clusterId, deserializer);
-        }
-
-        return this.kafkaProtoDeserializers.get(clusterId);
     }
 
     public SchemaRegistryType getSchemaRegistryType(String clusterId) {

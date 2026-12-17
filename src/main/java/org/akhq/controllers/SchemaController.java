@@ -23,6 +23,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 import jakarta.inject.Inject;
@@ -165,7 +166,7 @@ public class SchemaController extends AbstractController {
      *
      * @param request - The HTTP request
      * @param cluster - The cluster name
-     * @param id - The schema id
+     * @param id - The numeric schema ID or GUID
      * @param topic - (Optional) The topic name
      * @return the most relevant subject
      *
@@ -173,17 +174,19 @@ public class SchemaController extends AbstractController {
      * @throws RestClientException
      */
     @Get("api/{cluster}/schema/id/{id}")
-    @Operation(tags = {"schema registry"}, summary = "Find a subject by the schema id")
+    @Operation(tags = {"schema registry"}, summary = "Find a subject by schema ID or GUID")
     public Schema getSubjectBySchemaIdAndTopic(
         HttpRequest<?> request,
         String cluster,
-        Integer id,
+        String id,
         @Nullable @QueryValue String topic
     ) throws IOException, RestClientException {
         // TODO Do the check on the subject name too
         checkIfClusterAllowed(cluster);
 
-        List<Schema> schemas = this.schemaRepository.getSubjectsBySchemaId(cluster, id);
+        List<Schema> schemas = id.contains("-")
+            ? schemaRepository.getSubjectsBySchemaGuid(cluster, UUID.fromString(id))
+            : schemaRepository.getSubjectsBySchemaId(cluster, Integer.parseInt(id));
 
         // No topic, return the first subject that matches
         // If several subjects match the topic, return the first one

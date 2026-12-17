@@ -4,6 +4,7 @@ import io.confluent.kafka.schemaregistry.client.SchemaMetadata;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import org.akhq.configs.SchemaRegistryType;
+import org.akhq.modules.schemaregistry.ConfluentSchemaId;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 
@@ -30,11 +31,14 @@ public class AvroWireFormatConverter {
     private static final Pattern AVRO_CONTENT_TYPE_PATTERN = Pattern.compile("\"?application/vnd\\.(.+)\\.v(\\d+)\\+avro\"?");
 
     public byte[] convertValueToWireFormat(ConsumerRecord<byte[], byte[]> record, SchemaRegistryClient registryClient, SchemaRegistryType schemaRegistryType) {
+        if (schemaRegistryType == SchemaRegistryType.CONFLUENT && ConfluentSchemaId.hasSchemaHeader(record.headers(), false)) {
+            return record.value();
+        }
         byte magicByte = 0x0;
         if (schemaRegistryType == SchemaRegistryType.TIBCO) {
             magicByte = (byte) 0x80;
         }
-            Iterator<Header> contentTypeIter = record.headers().headers("contentType").iterator();
+        Iterator<Header> contentTypeIter = record.headers().headers("contentType").iterator();
         byte[] value = record.value();
         if (
             value != null &&

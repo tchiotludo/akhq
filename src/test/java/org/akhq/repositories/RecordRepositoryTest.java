@@ -16,6 +16,7 @@ import org.akhq.utils.Album;
 import org.akhq.utils.ResourceTestUtil;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.codehaus.httpcache4j.uri.URIBuilder;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Disabled;
@@ -88,9 +89,8 @@ class RecordRepositoryTest extends AbstractTest {
             SchemaRegistryType.CONFLUENT,
             new byte[0],
             new byte[0],
-            Collections.emptyList(),
-            topic,
-            null
+            new RecordHeaders(),
+            topic
         );
     }
 

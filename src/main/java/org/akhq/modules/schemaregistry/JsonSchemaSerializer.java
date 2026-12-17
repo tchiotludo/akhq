@@ -5,23 +5,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.json.JsonSchema;
 import io.confluent.kafka.schemaregistry.json.jackson.Jackson;
-import io.confluent.kafka.serializers.json.AbstractKafkaJsonSchemaSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.akhq.configs.SchemaRegistryType;
 import org.everit.json.schema.ValidationException;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 @Slf4j
-public class JsonSchemaSerializer extends AbstractKafkaJsonSchemaSerializer<String> implements SchemaSerializer {
-    public static final int SCHEMA_ID_SIZE = 4;
-    private final int schemaId;
+public class JsonSchemaSerializer extends SchemaSerializer {
     private final JsonSchema jsonSchema;
-    private final SchemaRegistryType schemaRegistryType;
     private static final ObjectMapper objectMapper = Jackson.newObjectMapper();
 
 
@@ -34,7 +27,7 @@ public class JsonSchemaSerializer extends AbstractKafkaJsonSchemaSerializer<Stri
     }
 
     @Override
-    public byte[] serialize(String json) {
+    protected byte[] serializePayload(String json) {
         try {
             jsonSchema.validate(objectMapper.readTree(json));
         } catch (JsonProcessingException e) {
@@ -49,16 +42,7 @@ public class JsonSchemaSerializer extends AbstractKafkaJsonSchemaSerializer<Stri
             );
             throw new IllegalArgumentException(validationErrorMsg);
         }
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            out.write(schemaRegistryType.getMagicByte());
-            out.write(ByteBuffer.allocate(SCHEMA_ID_SIZE).putInt(schemaId).array());
-            out.write(json.getBytes(StandardCharsets.UTF_8));
-            byte[] bytes = out.toByteArray();
-            out.close();
-            return bytes;
-        } catch (IOException e) {
-            throw new RuntimeException(String.format("Could not serialize json [%s]", json), e);
-        }
+        return json.getBytes(StandardCharsets.UTF_8);
     }
 
     public static boolean supports(ParsedSchema parsedSchema) {
@@ -66,8 +50,7 @@ public class JsonSchemaSerializer extends AbstractKafkaJsonSchemaSerializer<Stri
     }
 
     private JsonSchemaSerializer(int schemaId, JsonSchema jsonSchema, SchemaRegistryType schemaRegistryType) {
-        this.schemaId = schemaId;
+        super(schemaId, jsonSchema.schemaType(), schemaRegistryType);
         this.jsonSchema = jsonSchema;
-        this.schemaRegistryType = schemaRegistryType;
     }
 }
