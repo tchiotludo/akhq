@@ -151,6 +151,18 @@ jobs:
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
+      - name: Package Helm chart
+        if: startsWith(github.ref, 'refs/tags/')
+        run: helm package helm/akhq -d build/charts
+
+      - name: Login to GHCR for Helm
+        if: startsWith(github.ref, 'refs/tags/')
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Publish Helm chart to GHCR as OCI artifact
+        if: startsWith(github.ref, 'refs/tags/')
+        run: helm push build/charts/akhq-*.tgz oci://ghcr.io/${{ github.repository }}/charts
+
       # Docker
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
