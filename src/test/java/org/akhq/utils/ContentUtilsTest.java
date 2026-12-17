@@ -126,6 +126,8 @@ public class ContentUtilsTest {
     void testAmqpShortString() {
         assertEquals("Telemetry", ContentUtils.convertToObject(amqpStr8("Telemetry")));
         assertEquals("event", ContentUtils.convertToObject(amqpStr8("event")));
+        assertEquals("", ContentUtils.convertToObject(amqpStr8("")));
+        assertEquals("a\u0000b\u0001c\u007F", ContentUtils.convertToObject(amqpStr8("a\u0000b\u0001c\u007F")));
         assertEquals("日本語", ContentUtils.convertToObject(amqpStr8("日本語")));
         // a length above 127 is an unsigned byte
         assertEquals("a".repeat(255), ContentUtils.convertToObject(amqpStr8("a".repeat(255))));
@@ -135,6 +137,30 @@ public class ContentUtilsTest {
     void testAmqpLongString() {
         assertEquals("a".repeat(256), ContentUtils.convertToObject(amqpStr32("a".repeat(256))));
         assertEquals("a".repeat(5000), ContentUtils.convertToObject(amqpStr32("a".repeat(5000))));
+    }
+
+    @Test
+    void testInvalidUtf8AmqpLongStringIsNotDecodedAsString() {
+        byte[] content = new byte[2000];
+        Arrays.fill(content, (byte) 0x80);
+        byte[] value = ByteBuffer.allocate(5 + content.length).put((byte) 0xB1).putInt(content.length).put(content).array();
+
+        // not decoded as AMQP: falls through to the existing handling of values above 1000 bytes
+        assertEquals(new String(value), ContentUtils.convertToObject(value));
+    }
+
+    @Test
+    void testTruncatedAmqpValuesAreNotDecoded() {
+        assertEquals(Short.class, ContentUtils.convertToObject(new byte[] {(byte) 0xB1, 0, 0}).getClass());
+        assertEquals(Short.class, ContentUtils.convertToObject(new byte[] {(byte) 0x83, 0}).getClass());
+        assertEquals(Long.class, ContentUtils.convertToObject(new byte[] {(byte) 0x83, 0, 0, 0, 0, 0, 0, 0, 0, 0}).getClass());
+    }
+
+    @Test
+    void testNumberThatIsAlsoAValidAmqpStringIsShownAsTheString() {
+        // documented ambiguity: these bytes are both a number and a well-formed AMQP string
+        assertEquals("", ContentUtils.convertToObject(toBytes((short) 0xA100)));
+        assertEquals("AB", ContentUtils.convertToObject(toBytes(0xA1024142)));
     }
 
     @Test
