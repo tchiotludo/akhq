@@ -3,6 +3,8 @@ package org.akhq.utils;
 import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 
 public class ContentUtils {
@@ -74,16 +76,51 @@ public class ContentUtils {
     }
 
     /**
+     * Decodes an AMQP 1.0 string or timestamp. Azure Event Hubs exposes the properties of messages sent
+     * over AMQP (IoT Hub ones for example) as Kafka headers in this encoding: a type marker, then the content.
+     * The markers are UTF-8 continuation bytes, so they never start a valid UTF-8 string.
+     *
+     * @param value the bytes to decode
+     * @return the decoded {@code String} or {@code Instant}, or {@code null} if it is not such a value
+     */
+    private static Object asAmqp(byte[] value) throws UnsupportedEncodingException {
+        if (value.length < 2) {
+            return null;
+        }
+
+        ByteBuffer buffer = ByteBuffer.wrap(value);
+        return switch (buffer.get() & 0xFF) {
+            case 0xA1 -> asAmqpString(value, 2, buffer.get() & 0xFF);
+            case 0xB1 -> value.length >= 5 ? asAmqpString(value, 5, buffer.getInt()) : null;
+            case 0x83 -> value.length == 9 ? Instant.ofEpochMilli(buffer.getLong()) : null;
+            default -> null;
+        };
+    }
+
+    private static String asAmqpString(byte[] value, int offset, int length) throws UnsupportedEncodingException {
+        if (value.length - offset != length) {
+            return null;
+        }
+
+        byte[] content = Arrays.copyOfRange(value, offset, value.length);
+        return isValidUTF8(content) ? new String(content, StandardCharsets.UTF_8) : null;
+    }
+
+    /**
      * Converts the given bytes either into a {@code java.lang.string}, {@code int}, {@code long} or {@code short} depending on the content it contains.
+     * AMQP 1.0 encoded strings and timestamps are decoded too.
      * @param value     the bytes to convert
-     * @return  the value as an  {@code java.lang.string}, {@code int}, {@code long} or {@code short}
+     * @return  the value as an  {@code java.lang.string}, {@code java.time.Instant}, {@code int}, {@code long} or {@code short}
      */
     public static Object convertToObject(byte[] value) {
         Object valueAsObject = null;
 
         if (value != null) {
             try {
-                if (ContentUtils.isValidUTF8(value)) {
+                Object amqpValue = ContentUtils.asAmqp(value);
+                if (amqpValue != null) {
+                    valueAsObject = amqpValue;
+                } else if (ContentUtils.isValidUTF8(value)) {
                     valueAsObject = new String(value);
                 } else {
                     try {

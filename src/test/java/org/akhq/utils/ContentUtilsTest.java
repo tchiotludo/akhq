@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,6 +110,49 @@ public class ContentUtilsTest {
         Arrays.fill(value, (byte) 0x80);
 
         assertEquals(new String(value), ContentUtils.convertToObject(value));
+    }
+
+    private static byte[] amqpStr8(String value) {
+        byte[] content = value.getBytes(StandardCharsets.UTF_8);
+        return ByteBuffer.allocate(2 + content.length).put((byte) 0xA1).put((byte) content.length).put(content).array();
+    }
+
+    private static byte[] amqpStr32(String value) {
+        byte[] content = value.getBytes(StandardCharsets.UTF_8);
+        return ByteBuffer.allocate(5 + content.length).put((byte) 0xB1).putInt(content.length).put(content).array();
+    }
+
+    @Test
+    void testAmqpShortString() {
+        assertEquals("Telemetry", ContentUtils.convertToObject(amqpStr8("Telemetry")));
+        assertEquals("event", ContentUtils.convertToObject(amqpStr8("event")));
+        assertEquals("日本語", ContentUtils.convertToObject(amqpStr8("日本語")));
+        // a length above 127 is an unsigned byte
+        assertEquals("a".repeat(255), ContentUtils.convertToObject(amqpStr8("a".repeat(255))));
+    }
+
+    @Test
+    void testAmqpLongString() {
+        assertEquals("a".repeat(256), ContentUtils.convertToObject(amqpStr32("a".repeat(256))));
+        assertEquals("a".repeat(5000), ContentUtils.convertToObject(amqpStr32("a".repeat(5000))));
+    }
+
+    @Test
+    void testAmqpTimestamp() {
+        Instant timestamp = Instant.parse("2026-01-02T03:04:05.678Z");
+        byte[] value = ByteBuffer.allocate(9).put((byte) 0x83).putLong(timestamp.toEpochMilli()).array();
+
+        assertEquals(timestamp, ContentUtils.convertToObject(value));
+    }
+
+    @Test
+    void testNumberStartingWithAnAmqpMarkerIsStillANumber() {
+        // the length does not match the one announced after the marker
+        assertEquals(0xA1FF000000000000L, ContentUtils.convertToObject(toBytes(0xA1FF000000000000L)));
+        assertEquals(0xB1FFFFFF00000000L, ContentUtils.convertToObject(toBytes(0xB1FFFFFF00000000L)));
+        assertEquals(0x8300000000000000L, ContentUtils.convertToObject(toBytes(0x8300000000000000L)));
+        // the length matches but the content is not valid UTF-8
+        assertEquals(0xA106FFFFFFFFFFFFL, ContentUtils.convertToObject(toBytes(0xA106FFFFFFFFFFFFL)));
     }
 
 }
