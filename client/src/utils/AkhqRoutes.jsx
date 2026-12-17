@@ -166,7 +166,7 @@ class AkhqRoutes extends Root {
                 <Route
                   exact
                   path="/ui/:clusterId/topic/:topicId/produce"
-                  element={<TopicProduce />}
+                  element={<TopicProduce clusters={clusters} />}
                 />
               )}
 

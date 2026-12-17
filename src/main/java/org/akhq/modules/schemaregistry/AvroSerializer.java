@@ -21,14 +21,13 @@ import org.apache.avro.io.*;
 import jakarta.inject.Singleton;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TimeZone;
 
 @Singleton
 @Slf4j
-public class AvroSerializer implements SchemaSerializer {
+public class AvroSerializer extends SchemaSerializer {
     private static final ObjectMapper MAPPER = new ObjectMapper()
         .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false)
         .setSerializationInclusion(JsonInclude.Include.NON_NULL)
@@ -38,10 +37,7 @@ public class AvroSerializer implements SchemaSerializer {
         .setTimeZone(TimeZone.getDefault());
     private static final TypeReference<Map<String, Object>> TYPE_REFERENCE = new TypeReference<>() {};
 
-    public static final int SCHEMA_ID_SIZE = 4;
-    private final int schemaId;
     private final AvroSchema avroSchema;
-    private final SchemaRegistryType schemaRegistryType;
 
     public static boolean supports(ParsedSchema parsedSchema) {
         return Objects.equals(AvroSchema.TYPE, parsedSchema.schemaType());
@@ -57,7 +53,7 @@ public class AvroSerializer implements SchemaSerializer {
     }
 
     @Override
-    public byte[] serialize(String json) {
+    protected byte[] serializePayload(String json) {
         try {
             return this.fromJsonToAvro(json.trim(), avroSchema.rawSchema(), schemaId);
         } catch (IOException e) {
@@ -91,8 +87,6 @@ public class AvroSerializer implements SchemaSerializer {
 
         GenericDatumWriter<Object> w = new GenericDatumWriter<>(schema, genericData);
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        outputStream.write(schemaRegistryType.getMagicByte());
-        outputStream.write(ByteBuffer.allocate(SCHEMA_ID_SIZE).putInt(schemaId).array());
 
         Encoder e = EncoderFactory.get().binaryEncoder(outputStream, null);
 
@@ -103,8 +97,7 @@ public class AvroSerializer implements SchemaSerializer {
     }
 
     private AvroSerializer(int schemaId, AvroSchema avroSchema, SchemaRegistryType schemaRegistryType) {
-        this.schemaId = schemaId;
+        super(schemaId, avroSchema.schemaType(), schemaRegistryType);
         this.avroSchema = avroSchema;
-        this.schemaRegistryType = schemaRegistryType;
     }
 }

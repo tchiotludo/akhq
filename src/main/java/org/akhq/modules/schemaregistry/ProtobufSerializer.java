@@ -1,8 +1,6 @@
 package org.akhq.modules.schemaregistry;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.util.Objects;
 
 import org.akhq.configs.SchemaRegistryType;
@@ -16,11 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 
 @Singleton
 @Slf4j
-public class ProtobufSerializer implements SchemaSerializer {
-    private static final int idSize = 4;
-    private final int schemaId;
+public class ProtobufSerializer extends SchemaSerializer {
     private final ProtobufSchema protobufSchema;
-    private final SchemaRegistryType schemaRegistryType;
 
     public static boolean supports(ParsedSchema parsedSchema) {
         return Objects.equals(ProtobufSchema.TYPE, parsedSchema.schemaType());
@@ -38,7 +33,7 @@ public class ProtobufSerializer implements SchemaSerializer {
     }
 
     @Override
-    public byte[] serialize(String json) {
+    protected byte[] serializePayload(String json) {
         try {
             return this.fromJsonToProtobuf(json.trim(), protobufSchema, schemaId);
         } catch (IOException e) {
@@ -52,21 +47,11 @@ public class ProtobufSerializer implements SchemaSerializer {
         final com.google.protobuf.DynamicMessage.Builder messageBuilder = schema.newMessageBuilder();
         JsonFormat.parser().merge(json, messageBuilder);
 
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        outputStream.write(schemaRegistryType.getMagicByte());
-        outputStream.write(ByteBuffer.allocate(idSize).putInt(schemaId).array());
-        // zero index https://stackoverflow.com/questions/64820256/kafka-protobuf-console-consumer-serialization-exception
-        outputStream.write((byte) 0x0);
-        outputStream.write(messageBuilder.build().toByteArray());
-        outputStream.flush();
-        outputStream.close();
-
-        return outputStream.toByteArray();
+        return messageBuilder.build().toByteArray();
     }
 
     private ProtobufSerializer(int schemaId, ProtobufSchema protobufSchema, SchemaRegistryType schemaRegistryType) {
-        this.schemaId = schemaId;
+        super(schemaId, protobufSchema.schemaType(), schemaRegistryType);
         this.protobufSchema = protobufSchema;
-        this.schemaRegistryType = schemaRegistryType;
     }
 }

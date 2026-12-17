@@ -26,6 +26,8 @@ public class Schema {
     private final Parser parser = new Parser().setValidateDefaults(false);
 
     private Integer id;
+    @JsonIgnore
+    private String guid;
     private String subject;
     private Integer version;
     private Config.CompatibilityLevelConfig compatibilityLevel;
@@ -49,6 +51,7 @@ public class Schema {
 
     public Schema(Schema schema, Schema.Config config) {
         this.id = schema.id;
+        this.guid = schema.guid;
         this.subject = schema.subject;
         this.version = schema.version;
         this.schema = schema.getSchema();
@@ -59,6 +62,7 @@ public class Schema {
 
     public Schema(io.confluent.kafka.schemaregistry.client.rest.entities.Schema schema, ParsedSchema parsedSchema, Schema.Config config) {
         this.id = schema.getId();
+        this.guid = schema.getGuid();
         this.subject = schema.getSubject();
         this.version = schema.getVersion();
         this.compatibilityLevel = config.getCompatibilityLevel();

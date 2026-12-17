@@ -6,6 +6,7 @@ import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableMap;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
+import io.confluent.kafka.serializers.schema.id.SchemaId;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.context.env.Environment;
 import io.micronaut.core.util.StringUtils;
@@ -40,7 +41,8 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.header.internals.RecordHeader;
+import org.apache.kafka.common.header.Headers;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.codehaus.httpcache4j.uri.URIBuilder;
 import reactor.core.publisher.Flux;
 
@@ -502,7 +504,11 @@ public class RecordRepository extends AbstractRepository {
         return records;
     }
 
-    public List<RecordMetadata> produce(
+    public enum SchemaIdLocation { PAYLOAD, HEADER }
+
+    public record ProducedRecord(RecordMetadata metadata, Headers headers) {}
+
+    public List<ProducedRecord> produce(
         String clusterId,
         String topic,
         Optional<String> value,
@@ -513,51 +519,21 @@ public class RecordRepository extends AbstractRepository {
         Optional<String> keySchema,
         Optional<String> valueSchema,
         Boolean multiMessage,
-        Optional<String> keyValueSeparator) throws ExecutionException, InterruptedException, RestClientException, IOException {
-
-        List<RecordMetadata> produceResults = new ArrayList<>();
-
-        // Distinguish between single record produce, and multiple messages
+        Optional<String> keyValueSeparator,
+        SchemaIdLocation schemaIdLocation
+    ) throws ExecutionException, InterruptedException, RestClientException, IOException {
+        List<ProducedRecord> produceResults = new ArrayList<>();
         if (Boolean.TRUE.equals(multiMessage) && value.isPresent()) {
-            // Split key-value pairs and produce them
             for (KeyValue<String, String> kvPair : splitMultiMessage(value.get(), keyValueSeparator.orElseThrow())) {
                 produceResults.add(produce(clusterId, topic, Optional.of(kvPair.getValue()), headers, Optional.of(kvPair.getKey()),
-                    partition, timestamp, keySchema, valueSchema));
+                    partition, timestamp, keySchema, valueSchema, schemaIdLocation));
             }
         } else {
-            produceResults.add(
-                produce(clusterId, topic, value, headers, key, partition, timestamp, keySchema, valueSchema));
+            produceResults.add(produce(clusterId, topic, value, headers, key, partition, timestamp, keySchema,
+                valueSchema, schemaIdLocation));
         }
         auditModule.save(RecordAuditEvent.produce(clusterId, topic, produceResults.size()));
         return produceResults;
-    }
-
-    private RecordMetadata produce(
-        String clusterId,
-        String topic, byte[] value,
-        List<KeyValue<String, String>> headers,
-        byte[] key,
-        Optional<Integer> partition,
-        Optional<Long> timestamp
-    ) throws ExecutionException, InterruptedException {
-        return kafkaModule
-            .getProducer(clusterId)
-            .send(new ProducerRecord<>(
-                topic,
-                partition.orElse(null),
-                timestamp.orElse(null),
-                key,
-                value,
-                headers == null ? Collections.emptyList() : headers
-                    .stream()
-                    .filter(entry -> StringUtils.isNotEmpty(entry.getKey()))
-                    .map(entry -> new RecordHeader(
-                        entry.getKey(),
-                        entry.getValue() == null ? null : entry.getValue().getBytes()
-                    ))
-                    .collect(Collectors.toList())
-            ))
-            .get();
     }
 
     /**
@@ -625,20 +601,25 @@ public class RecordRepository extends AbstractRepository {
         Optional<String> keySchema,
         Optional<String> valueSchema
     ) throws ExecutionException, InterruptedException, RestClientException, IOException {
-        byte[] keyAsBytes = null;
-        byte[] valueAsBytes;
+        return produce(clusterId, topic, value, headers, key, partition, timestamp, keySchema, valueSchema,
+            SchemaIdLocation.PAYLOAD).metadata();
+    }
 
-        if (key.isPresent()) {
-            if (keySchema.isPresent() && StringUtils.isNotEmpty(keySchema.get())) {
-                Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, keySchema.get());
-                SchemaSerializer keySerializer = serializerFactory.createSerializer(clusterId, schema.getId());
-                keyAsBytes = keySerializer.serialize(key.get());
-            } else {
-                keyAsBytes = key.filter(Predicate.not(String::isEmpty)).map(String::getBytes).orElse(null);
-            }
-        } else {
+    private ProducedRecord produce(
+        String clusterId,
+        String topic,
+        Optional<String> value,
+        List<KeyValue<String, String>> headers,
+        Optional<String> key,
+        Optional<Integer> partition,
+        Optional<Long> timestamp,
+        Optional<String> keySchema,
+        Optional<String> valueSchema,
+        SchemaIdLocation schemaIdLocation
+    ) throws ExecutionException, InterruptedException, RestClientException, IOException {
+        if (key.isEmpty()) {
             try {
-                if (Topic.isCompacted(configRepository.findByTopic(clusterId, value.isEmpty() ? null : value.get()))) {
+                if (Topic.isCompacted(configRepository.findByTopic(clusterId, value.orElse(null)))) {
                     throw new IllegalArgumentException("Key missing for produce onto compacted topic");
                 }
             } catch (ExecutionException ex) {
@@ -646,15 +627,36 @@ public class RecordRepository extends AbstractRepository {
             }
         }
 
-        if (value.isPresent() && valueSchema.isPresent() && StringUtils.isNotEmpty(valueSchema.get())) {
-            Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, valueSchema.get());
-            SchemaSerializer valueSerializer = serializerFactory.createSerializer(clusterId, schema.getId());
-            valueAsBytes = valueSerializer.serialize(value.get());
-        } else {
-            valueAsBytes = value.filter(Predicate.not(String::isEmpty)).map(String::getBytes).orElse(null);
+        Headers kafkaHeaders = new RecordHeaders();
+        if (headers != null) {
+            for (KeyValue<String, String> entry : headers) {
+                if (StringUtils.isNotEmpty(entry.getKey())) {
+                    kafkaHeaders.add(entry.getKey(), entry.getValue() == null ? null : entry.getValue().getBytes(StandardCharsets.UTF_8));
+                }
+            }
         }
+        byte[] keyBytes = serialize(clusterId, topic, key, keySchema, true, kafkaHeaders, schemaIdLocation);
+        byte[] valueBytes = serialize(clusterId, topic, value, valueSchema, false, kafkaHeaders, schemaIdLocation);
+        RecordMetadata metadata = kafkaModule.getProducer(clusterId).send(new ProducerRecord<>(
+            topic, partition.orElse(null), timestamp.orElse(null), keyBytes, valueBytes, kafkaHeaders
+        )).get();
+        return new ProducedRecord(metadata, kafkaHeaders);
+    }
 
-        return produce(clusterId, topic, valueAsBytes, headers, keyAsBytes, partition, timestamp);
+    private byte[] serialize(String clusterId, String topic, Optional<String> data, Optional<String> subject,
+                             boolean isKey, Headers headers, SchemaIdLocation location) throws IOException, RestClientException {
+        if (data.isEmpty() || subject.filter(StringUtils::isNotEmpty).isEmpty()) {
+            return data.filter(Predicate.not(String::isEmpty)).map(s -> s.getBytes(StandardCharsets.UTF_8)).orElse(null);
+        }
+        String header = isKey ? SchemaId.KEY_SCHEMA_ID_HEADER : SchemaId.VALUE_SCHEMA_ID_HEADER;
+        if (headers.lastHeader(header) != null) {
+            throw new IllegalArgumentException("Remove the manually entered " + header + " header when using a schema");
+        }
+        Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, subject.get());
+        SchemaSerializer serializer = serializerFactory.createSerializer(clusterId, schema.getId());
+        return location == SchemaIdLocation.HEADER
+            ? serializer.serializeWithHeader(topic, isKey, headers, schema.getGuid(), data.get())
+            : serializer.serialize(data.get());
     }
 
     public RecordMetadata delete(String clusterId, String topic, Integer partition, byte[] key) throws ExecutionException, InterruptedException {
@@ -872,38 +874,20 @@ public class RecordRepository extends AbstractRepository {
         return masker.maskRecord(new Record(
             client,
             record,
-            this.schemaRegistryRepository.getSchemaRegistryType(clusterId),
-            this.schemaRegistryRepository.getKafkaAvroDeserializer(clusterId),
-            schemaRegistryType == SchemaRegistryType.CONFLUENT? this.schemaRegistryRepository.getKafkaJsonDeserializer(clusterId):null,
-            schemaRegistryType == SchemaRegistryType.CONFLUENT? this.schemaRegistryRepository.getKafkaProtoDeserializer(clusterId):null,
+            schemaRegistryType,
+            schemaRegistryType == SchemaRegistryType.GLUE ? null : schemaRegistryRepository.getDeserializers(clusterId, true),
+            schemaRegistryType == SchemaRegistryType.GLUE ? null : schemaRegistryRepository.getDeserializers(clusterId, false),
             this.avroToJsonSerializer,
             this.customDeserializerRepository.getProtobufToJsonDeserializer(clusterId),
             this.customDeserializerRepository.getAvroToJsonDeserializer(clusterId),
-            avroWireFormatConverter.convertValueToWireFormat(record, client,
-                this.schemaRegistryRepository.getSchemaRegistryType(clusterId)),
+            avroWireFormatConverter.convertValueToWireFormat(record, client, schemaRegistryType),
             topic,
             schemaRegistryType == SchemaRegistryType.GLUE ? schemaRegistryRepository.getAwsGlueKafkaDeserializer(clusterId): null
         ));
     }
 
     private Record newRecord(ConsumerRecord<byte[], byte[]> record, BaseOptions options, Topic topic) {
-        SchemaRegistryType schemaRegistryType = this.schemaRegistryRepository.getSchemaRegistryType(options.clusterId);
-        SchemaRegistryClient client = this.kafkaModule.getRegistryClient(options.clusterId);
-        return masker.maskRecord(new Record(
-            client,
-            record,
-            schemaRegistryType,
-            this.schemaRegistryRepository.getKafkaAvroDeserializer(options.clusterId),
-            schemaRegistryType == SchemaRegistryType.CONFLUENT? this.schemaRegistryRepository.getKafkaJsonDeserializer(options.clusterId):null,
-            schemaRegistryType == SchemaRegistryType.CONFLUENT? this.schemaRegistryRepository.getKafkaProtoDeserializer(options.clusterId):null,
-            this.avroToJsonSerializer,
-            this.customDeserializerRepository.getProtobufToJsonDeserializer(options.clusterId),
-            this.customDeserializerRepository.getAvroToJsonDeserializer(options.clusterId),
-            avroWireFormatConverter.convertValueToWireFormat(record, client,
-                this.schemaRegistryRepository.getSchemaRegistryType(options.clusterId)),
-            topic,
-            schemaRegistryType == SchemaRegistryType.GLUE ? schemaRegistryRepository.getAwsGlueKafkaDeserializer(options.getClusterId()): null
-        ));
+        return newRecord(record, options.getClusterId(), topic);
     }
 
     @ToString

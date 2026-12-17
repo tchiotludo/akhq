@@ -5,28 +5,31 @@ import com.amazonaws.services.schemaregistry.deserializers.GlueSchemaRegistryKaf
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonView;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Message;
 import com.google.protobuf.util.JsonFormat;
 import io.confluent.kafka.schemaregistry.ParsedSchema;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
+import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.schemaregistry.json.JsonSchema;
 import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import lombok.*;
 import org.akhq.configs.SchemaRegistryType;
+import org.akhq.modules.schemaregistry.ConfluentSchemaId;
+import org.akhq.modules.schemaregistry.SchemaDeserializers;
 import org.akhq.utils.AvroToJsonDeserializer;
 import org.akhq.utils.AvroToJsonSerializer;
 import org.akhq.utils.ConsumerOffsetsDecoder;
-import org.akhq.utils.ContentUtils;
 import org.akhq.utils.ProtobufToJsonDeserializer;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.record.TimestampType;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.coordinator.transaction.TransactionLog;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -59,11 +62,11 @@ public class Record {
     @JsonView(Views.Download.class)
     private List<KeyValue<String, String>> headers = new ArrayList<>();
     @JsonIgnore
-    private Deserializer kafkaAvroDeserializer;
+    private SchemaDeserializers keyDeserializers;
     @JsonIgnore
-    private Deserializer kafkaProtoDeserializer;
+    private SchemaDeserializers valueDeserializers;
     @JsonIgnore
-    private Deserializer kafkaJsonDeserializer;
+    private Headers kafkaHeaders;
     @JsonIgnore
     private AvroToJsonSerializer avroToJsonSerializer;
 
@@ -95,7 +98,7 @@ public class Record {
     private final List<String> exceptions = new ArrayList<>();
 
     @Getter(AccessLevel.NONE)
-    private byte MAGIC_BYTE;
+    private SchemaRegistryType schemaRegistryType;
 
     @Getter(AccessLevel.NONE)
     private Boolean truncated;
@@ -104,31 +107,26 @@ public class Record {
     @JsonIgnore
     private final ConsumerOffsetsDecoder consumerOffsetsDecoder = new ConsumerOffsetsDecoder();
 
-    public Record(RecordMetadata record, SchemaRegistryType schemaRegistryType, byte[] bytesKey, byte[] bytesValue, List<KeyValue<String, String>> headers, Topic topic, Deserializer awsGlueKafkaDeserializer) {
-        this.MAGIC_BYTE = schemaRegistryType.getMagicByte();
+    public Record(RecordMetadata record, SchemaRegistryType registryType, byte[] key, byte[] value,
+                  Headers headers, Topic topic) {
+        this.schemaRegistryType = registryType;
         this.topic = topic;
         this.partition = record.partition();
         this.offset = record.offset();
         this.timestamp = ZonedDateTime.ofInstant(Instant.ofEpochMilli(record.timestamp()), ZoneId.systemDefault());
-        this.bytesKey = bytesKey;
-        this.awsGlueKafkaDeserializer = awsGlueKafkaDeserializer;
-        this.keySchemaId = getAvroSchemaId(this.bytesKey);
-        this.keySubject = getAvroSchemaSubject(this.keySchemaId, this.bytesKey);
-        this.bytesValue = bytesValue;
-        this.valueSchemaId = getAvroSchemaId(this.bytesValue);
-        this.valueSubject = getAvroSchemaSubject(this.valueSchemaId, this.bytesValue);
-        this.headers = headers;
+        this.bytesKey = key;
+        this.bytesValue = value;
+        readHeaders(headers);
+        this.keySchemaId = getSchemaId(key, true);
+        this.valueSchemaId = getSchemaId(value, false);
         this.truncated = false;
     }
 
-    public Record(SchemaRegistryClient client, ConsumerRecord<byte[], byte[]> record, SchemaRegistryType schemaRegistryType, Deserializer kafkaAvroDeserializer,
-                  Deserializer kafkaJsonDeserializer, Deserializer kafkaProtoDeserializer, AvroToJsonSerializer avroToJsonSerializer,
+    public Record(SchemaRegistryClient client, ConsumerRecord<byte[], byte[]> record, SchemaRegistryType schemaRegistryType,
+                  SchemaDeserializers keyDeserializers, SchemaDeserializers valueDeserializers, AvroToJsonSerializer avroToJsonSerializer,
                   ProtobufToJsonDeserializer protobufToJsonDeserializer, AvroToJsonDeserializer avroToJsonDeserializer, byte[] bytesValue, Topic topic, Deserializer awsGlueKafkaDeserializer) {
-        if (schemaRegistryType == SchemaRegistryType.TIBCO) {
-            this.MAGIC_BYTE = (byte) 0x80;
-        } else {
-            this.MAGIC_BYTE = 0x0;
-        }
+        this.schemaRegistryType = schemaRegistryType;
+        readHeaders(record.headers());
         this.client = client;
         this.topic = topic;
         this.partition = record.partition();
@@ -137,23 +135,25 @@ public class Record {
         this.timestampType = record.timestampType();
         this.bytesKey = record.key();
         this.awsGlueKafkaDeserializer = awsGlueKafkaDeserializer;
-        this.keySchemaId = getAvroSchemaId(this.bytesKey);
-        this.keySubject = getAvroSchemaSubject(this.keySchemaId, this.bytesKey);
+        this.keySchemaId = getSchemaId(this.bytesKey, true);
+        this.keySubject = getSchemaSubject(this.keySchemaId, this.bytesKey);
         this.bytesValue = bytesValue;
-        this.valueSchemaId = getAvroSchemaId(this.bytesValue);
-        this.valueSubject = getAvroSchemaSubject(this.valueSchemaId, this.bytesValue);
-        for (Header header: record.headers()) {
-            String headerValue = String.valueOf(ContentUtils.convertToObject(header.value()));
-            this.headers.add(new KeyValue<>(header.key(), headerValue));
-        }
+        this.valueSchemaId = getSchemaId(this.bytesValue, false);
+        this.valueSubject = getSchemaSubject(this.valueSchemaId, this.bytesValue);
 
-        this.kafkaAvroDeserializer = kafkaAvroDeserializer;
+        this.keyDeserializers = keyDeserializers;
+        this.valueDeserializers = valueDeserializers;
         this.protobufToJsonDeserializer = protobufToJsonDeserializer;
         this.avroToJsonDeserializer = avroToJsonDeserializer;
-        this.kafkaProtoDeserializer = kafkaProtoDeserializer;
         this.avroToJsonSerializer = avroToJsonSerializer;
-        this.kafkaJsonDeserializer = kafkaJsonDeserializer;
         this.truncated = false;
+    }
+
+    private void readHeaders(Headers headers) {
+        this.kafkaHeaders = schemaRegistryType == SchemaRegistryType.CONFLUENT ? headers : null;
+        for (Header header : headers) {
+            this.headers.add(new KeyValue<>(header.key(), ConfluentSchemaId.display(header)));
+        }
     }
 
     public String getKey() {
@@ -204,43 +204,27 @@ public class Record {
     private String convertToString(byte[] payload, String schemaId, boolean isKey) {
         if (payload == null) {
             return null;
-        } else if (schemaId != null) {
+        } else if (schemaId != null && (client != null || awsGlueKafkaDeserializer != null)) {
             try {
-
-                Object toType = null;
                 if (this.awsGlueKafkaDeserializer != null) {
                     return this.awsGlueKafkaDeserializer.deserialize(this.topic.getName(), payload).toString();
                 }
-                if (client != null) {
-                    ParsedSchema schema = client.getSchemaById(Integer.parseInt(schemaId));
-                    if ( schema.schemaType().equals(ProtobufSchema.TYPE) ) {
-                       toType = kafkaProtoDeserializer.deserialize(topic.getName(), payload);
-                       if (!(toType instanceof Message)) {
-                           return String.valueOf(toType);
-                       }
 
-                       Message dynamicMessage = (Message)toType;
-                       return avroToJsonSerializer.getMapper().readTree(JsonFormat.printer().print(dynamicMessage)).toString();
-                    } else  if ( schema.schemaType().equals(JsonSchema.TYPE) ) {
-                      toType = kafkaJsonDeserializer.deserialize(topic.getName(), payload);
-                      if ( !(toType instanceof JsonNode) ) {
-                          return String.valueOf(toType);
-                      }
-                      JsonNode node = (JsonNode) toType;
-                      return node.toString();
-                    }
+                SchemaDeserializers readers = isKey ? keyDeserializers : valueDeserializers;
+                ParsedSchema schema = lookupSchema(schemaId);
+                Deserializer<?> reader = switch (schema.schemaType()) {
+                    case ProtobufSchema.TYPE -> readers.protobuf();
+                    case JsonSchema.TYPE -> readers.json();
+                    default -> readers.avro();
+                };
+                Object decoded = reader.deserialize(topic.getName(), schemaHeaders(isKey), payload);
+                if (decoded instanceof Message message) {
+                    return avroToJsonSerializer.getMapper().readTree(JsonFormat.printer().print(message)).toString();
                 }
-
-                toType = kafkaAvroDeserializer.deserialize(topic.getName(), payload);
-
-                //for primitive avro type
-                if (!(toType instanceof GenericRecord)) {
-                    return String.valueOf(toType);
+                if (decoded instanceof GenericRecord record) {
+                    return avroToJsonSerializer.toJson(record);
                 }
-
-                GenericRecord record = (GenericRecord) toType;
-                return avroToJsonSerializer.toJson(record);
-
+                return String.valueOf(decoded);
             } catch (Exception exception) {
                 this.exceptions.add(exception.getMessage());
 
@@ -350,13 +334,16 @@ public class Record {
         return TransactionLog.read(ByteBuffer.wrap(this.bytesKey), ByteBuffer.wrap(payload)).toString();
     }
 
-    private String getAvroSchemaId(byte[] payload) {
-        if (topic.isInternalTopic()) {
+    private Headers schemaHeaders(boolean isKey) {
+        return ConfluentSchemaId.hasSchemaHeader(kafkaHeaders, isKey) ? kafkaHeaders : null;
+    }
+
+    private String getSchemaId(byte[] payload, boolean isKey) {
+        if (payload == null || topic.isInternalTopic()) {
             return null;
         }
         try {
-
-            if (awsGlueKafkaDeserializer!= null) {
+            if (awsGlueKafkaDeserializer != null) {
                 ByteBuffer byteBuffer = ByteBuffer.wrap(payload);
                 GlueSchemaRegistryDeserializerDataParser dataParser = GlueSchemaRegistryDeserializerDataParser.getInstance();
 
@@ -364,11 +351,15 @@ public class Record {
                 return schemaVersionId.toString();
             }
 
+            if (schemaRegistryType == SchemaRegistryType.CONFLUENT) {
+                return ConfluentSchemaId.read(topic.getName(), isKey, schemaHeaders(isKey), payload);
+            }
+
             ByteBuffer buffer = ByteBuffer.wrap(payload);
             byte magicBytes = buffer.get();
             int schemaId = buffer.getInt();
 
-            if (magicBytes == MAGIC_BYTE && schemaId >= 0) {
+            if (magicBytes == schemaRegistryType.getMagicByte() && schemaId >= 0) {
                 return String.valueOf(schemaId);
             }
         } catch (Exception ignore) {
@@ -377,7 +368,13 @@ public class Record {
         return null;
     }
 
-    private String getAvroSchemaSubject(String schemaId, byte[] payload) {
+    private ParsedSchema lookupSchema(String schemaId) throws IOException, RestClientException {
+        return schemaId.contains("-")
+            ? client.getSchemaByGuid(schemaId, null)
+            : client.getSchemaById(Integer.parseInt(schemaId));
+    }
+
+    private String getSchemaSubject(String schemaId, byte[] payload) {
         if (schemaId == null || client == null) {
             return null;
         }
@@ -387,7 +384,7 @@ public class Record {
                     .getGlueSchemaRegistryDeserializationFacade().getSchema(payload).getSchemaName();
             }
 
-            ParsedSchema schemaById = client.getSchemaById(Integer.parseInt(schemaId));
+            ParsedSchema schemaById = lookupSchema(schemaId);
             if (schemaById == null) {
                 return null;
             }

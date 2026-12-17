@@ -31,6 +31,7 @@ class TopicProduce extends Form {
       hKey0: '',
       hValue0: '',
       value: '',
+      schemaIdLocation: 'PAYLOAD',
       keyValueSeparator: ':'
     },
     datetime: new Date(),
@@ -62,6 +63,7 @@ class TopicProduce extends Form {
     hKey0: Joi.string().allow('').label('hKey0'),
     hValue0: Joi.string().allow('').label('hValue0'),
     value: Joi.string().allow('').label('Value'),
+    schemaIdLocation: Joi.string().valid('PAYLOAD', 'HEADER'),
     keyValueSeparator: Joi.string().min(1).label('keyValueSeparator')
   };
 
@@ -110,8 +112,8 @@ class TopicProduce extends Form {
       });
   }
 
-  async getPreferredSchemaForTopic() {
-    const { clusterId, topicId } = this.props.params;
+  async getPreferredSchemaForTopic(topicId = this.props.params.topicId) {
+    const { clusterId } = this.props.params;
     let schema = await this.getApi(uriAllSchema(clusterId));
     let keySchema = [];
     let valueSchema = [];
@@ -125,8 +127,24 @@ class TopicProduce extends Form {
     });
   }
 
+  isConfluent() {
+    return (
+      this.props.clusters?.find(cluster => cluster.id === this.props.params.clusterId)
+        ?.registryType === 'CONFLUENT'
+    );
+  }
+
+  canUseSchemaHeaders() {
+    const { selectedKeySchema, selectedValueSchema, tombstone } = this.state;
+    return this.isConfluent() && (selectedKeySchema || (!tombstone && selectedValueSchema));
+  }
+
   async initByTopicEvent(copyValues) {
-    const { headers, keySchema, valueSchema, ...topicValuesDefault } = copyValues;
+    const { headers: copiedHeaders, keySchema, valueSchema, ...topicValuesDefault } = copyValues;
+    // Displayed GUIDs are text. The serializer must generate the binary headers for the chosen schemas.
+    const headers = this.isConfluent()
+      ? copiedHeaders.filter(({ key }) => !['__key_schema_id', '__value_schema_id'].includes(key))
+      : copiedHeaders;
 
     let nHeaders = headers.length === 0 ? 1 : 0;
 
@@ -182,6 +200,7 @@ class TopicProduce extends Form {
       value: value,
       keySchema: selectedKeySchema,
       valueSchema: selectedValueSchema,
+      schemaIdLocation: this.canUseSchemaHeaders() ? formData.schemaIdLocation : 'PAYLOAD',
       multiMessage: multiMessage,
       keyValueSeparator: formData.keyValueSeparator
     };
@@ -404,9 +423,12 @@ class TopicProduce extends Form {
                             : this.setState({ selectedValueSchema: key });
                         } else if (tag === 'topicId') {
                           if (selectedValue !== key) {
-                            this.setState({ topicId: key });
+                            this.setState({
+                              topicId: key,
+                              formData: { ...this.state.formData, schemaIdLocation: 'PAYLOAD' }
+                            });
                             if (roles.SCHEMA && roles.SCHEMA.includes('READ')) {
-                              this.getPreferredSchemaForTopic();
+                              this.getPreferredSchemaForTopic(key);
                             }
                           }
                         }
@@ -506,6 +528,37 @@ class TopicProduce extends Form {
               });
             },
             this.renderResults(valueSchema, valueSchemaSearchValue, selectedValueSchema, 'value')
+          )}
+
+          {this.canUseSchemaHeaders() && (
+            <>
+              {this.renderSelect(
+                'schemaIdLocation',
+                'Schema ID location',
+                [
+                  { _id: 'PAYLOAD', name: 'Payload prefix (default)' },
+                  { _id: 'HEADER', name: 'Kafka headers (Confluent GUID)' }
+                ],
+                event => {
+                  this.setState({
+                    formData: { ...formData, schemaIdLocation: event.target.value }
+                  });
+                },
+                'col-sm-10'
+              )}
+              {formData.schemaIdLocation === 'HEADER' && (
+                <div className="row">
+                  <div className="offset-sm-2 col-sm-10">
+                    <div className="alert alert-warning" role="alert">
+                      Use headers only if all consumers support Confluent schema GUIDs. Consumers
+                      that expect a schema ID in the key or value cannot read this record.
+                      {selectedKeySchema &&
+                        ' Changing the key bytes can also affect partitioning and compaction.'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {this.renderMultiMessage(tombstone)}
