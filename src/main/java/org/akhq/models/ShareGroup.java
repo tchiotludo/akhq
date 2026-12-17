@@ -29,7 +29,8 @@ public class ShareGroup {
     @JsonIgnore
     public ShareGroup(
         ShareGroupDescription groupDescription,
-        Map<org.apache.kafka.common.TopicPartition, SharePartitionOffsetInfo> groupOffsets
+        Map<org.apache.kafka.common.TopicPartition, SharePartitionOffsetInfo> groupOffsets,
+        Map<String, List<Partition.Offsets>> topicsOffsets
     ) {
         this.id = groupDescription.groupId();
         this.state = groupDescription.groupState();
@@ -40,7 +41,13 @@ public class ShareGroup {
         }
 
         for (Map.Entry<org.apache.kafka.common.TopicPartition, SharePartitionOffsetInfo> offset : groupOffsets.entrySet()) {
-            this.offsets.add(new TopicPartition.ShareGroupOffset(offset.getKey(), offset.getValue()));
+            Partition.Offsets partitionOffsets = topicsOffsets.getOrDefault(offset.getKey().topic(), Collections.emptyList())
+                .stream()
+                .filter(item -> item.getPartition() == offset.getKey().partition())
+                .findFirst()
+                .orElse(null);
+
+            this.offsets.add(new TopicPartition.ShareGroupOffset(offset.getKey(), offset.getValue(), partitionOffsets));
         }
 
         this.offsets.sort(Comparator

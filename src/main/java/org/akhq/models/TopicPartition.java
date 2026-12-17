@@ -81,16 +81,21 @@ public class TopicPartition {
     public static class ShareGroupOffset extends TopicPartition {
         private Optional<Long> startOffset;
         private Optional<Long> lag;
+        private Optional<Long> firstOffset;
+        private Optional<Long> lastOffset;
 
         @JsonIgnore
         public ShareGroupOffset(
             org.apache.kafka.common.TopicPartition topicPartition,
-            SharePartitionOffsetInfo offsetInfo
+            SharePartitionOffsetInfo offsetInfo,
+            Partition.Offsets partitionOffsets
         ) {
             super(topicPartition);
 
             this.startOffset = offsetInfo != null ? Optional.of(offsetInfo.startOffset()) : Optional.empty();
             this.lag = offsetInfo != null ? offsetInfo.lag() : Optional.empty();
+            this.firstOffset = partitionOffsets != null ? Optional.of(partitionOffsets.getFirstOffset()) : Optional.empty();
+            this.lastOffset = partitionOffsets != null ? Optional.of(partitionOffsets.getLastOffset()) : Optional.empty();
         }
     }
 }

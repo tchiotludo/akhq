@@ -12,7 +12,9 @@ import org.akhq.models.Config;
 import org.akhq.models.audit.AuditEvent;
 import org.akhq.models.audit.ConsumerGroupAuditEvent;
 import org.akhq.models.audit.RecordAuditEvent;
+import org.akhq.models.audit.ShareGroupAuditEvent;
 import org.akhq.models.audit.TopicAuditEvent;
+import org.akhq.modules.AbstractKafkaWrapper;
 import org.akhq.modules.KafkaModule;
 import org.akhq.repositories.*;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -36,6 +38,10 @@ import java.util.Random;
 import java.util.concurrent.ExecutionException;
 
 import static org.akhq.models.audit.AuditEvent.ActionType.CONSUMER_GROUP_UPDATE_OFFSETS;
+import static org.akhq.models.audit.AuditEvent.ActionType.SHARE_GROUP_DELETE;
+import static org.akhq.models.audit.AuditEvent.ActionType.SHARE_GROUP_DELETE_OFFSETS;
+import static org.akhq.models.audit.AuditEvent.ActionType.SHARE_GROUP_UPDATE_OFFSETS;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 
 @ExtendWith(KafkaClusterExtension.class)
@@ -62,6 +68,9 @@ class KafkaAuditModuleTest extends AbstractTest {
 
     @Inject
     private KafkaModule kafkaModule;
+
+    @Inject
+    private AbstractKafkaWrapper kafkaWrapper;
 
     @Mock
     ApplicationContext applicationContext;
@@ -155,6 +164,52 @@ class KafkaAuditModuleTest extends AbstractTest {
         assertEquals(KafkaTestCluster.CLUSTER_ID, event.getClusterId());
         assertEquals(generatedString, event.getTopic());
 
+    }
+
+    @Test
+    void shareGroupAudit() throws ExecutionException, InterruptedException, IOException {
+        String topic = generateRandomString();
+        String missingTopic = generateRandomString();
+        String group = generateRandomString();
+
+        topicRepository.create(KafkaTestCluster.CLUSTER_ID, topic, 1, (short) 1, Collections.emptyList());
+        // The new topic can take a moment to be known by the group coordinator
+        await().atMost(Duration.ofSeconds(10)).ignoreExceptions().untilAsserted(() -> kafkaModule
+            .getAdminClient(KafkaTestCluster.CLUSTER_ID)
+            .alterShareGroupOffsets(group, Map.of(new TopicPartition(topic, 0), 0L))
+            .all()
+            .get());
+
+        try {
+            // Partial update: only the topic that changed is audited
+            assertThrows(org.apache.kafka.common.errors.ApiException.class, () -> kafkaWrapper.alterShareGroupOffsets(
+                KafkaTestCluster.CLUSTER_ID,
+                group,
+                Map.of(new TopicPartition(topic, 0), 0L, new TopicPartition(missingTopic, 0), 0L)
+            ));
+
+            var updated = (ShareGroupAuditEvent) searchAuditEvent(SHARE_GROUP_UPDATE_OFFSETS, topic);
+            assertNotNull(updated);
+            assertEquals(group, updated.getShareGroupName());
+            assertEquals(KafkaTestCluster.CLUSTER_ID, updated.getClusterId());
+            assertNull(searchAuditEvent(SHARE_GROUP_UPDATE_OFFSETS, missingTopic));
+
+            kafkaWrapper.deleteShareGroupOffsets(KafkaTestCluster.CLUSTER_ID, group, topic);
+            var offsetsDeleted = (ShareGroupAuditEvent) searchAuditEvent(SHARE_GROUP_DELETE_OFFSETS, topic);
+            assertNotNull(offsetsDeleted);
+            assertEquals(group, offsetsDeleted.getShareGroupName());
+
+            kafkaWrapper.deleteShareGroup(KafkaTestCluster.CLUSTER_ID, group);
+            var deleted = (ShareGroupAuditEvent) searchAuditEvent(SHARE_GROUP_DELETE, group);
+            assertNotNull(deleted);
+            assertNull(deleted.getTopic());
+        } finally {
+            try {
+                kafkaModule.getAdminClient(KafkaTestCluster.CLUSTER_ID).deleteShareGroups(List.of(group)).all().get();
+            } catch (ExecutionException ignored) {
+                // already deleted by the test
+            }
+        }
     }
 
     @Test
@@ -268,6 +323,14 @@ class KafkaAuditModuleTest extends AbstractTest {
                 } else if (payload.getType().equals("RECORD")) {
                     var event = (RecordAuditEvent) payload;
                     if (event.getTopicName().equals(topicName) && event.getActionType().equals(actionType)) {
+                        consumer.close();
+                        return payload;
+                    }
+                } else if (payload.getType().equals("SHARE_GROUP")) {
+                    // Delete events have no topic: also match on the group name
+                    var event = (ShareGroupAuditEvent) payload;
+                    if (event.getActionType().equals(actionType)
+                        && (topicName.equals(event.getTopic()) || topicName.equals(event.getShareGroupName()))) {
                         consumer.close();
                         return payload;
                     }

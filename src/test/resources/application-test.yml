@@ -105,6 +105,9 @@ akhq:
       consumer-group-update-offset:
         - resources: [ "CONSUMER_GROUP" ]
           actions: [ "UPDATE_OFFSET" ]
+      consumer-group-delete-offset:
+        - resources: [ "CONSUMER_GROUP" ]
+          actions: [ "DELETE_OFFSET" ]
       topic-data-create:
         - resources: [ "TOPIC_DATA" ]
           actions: [ "CREATE" ]
@@ -145,6 +148,7 @@ akhq:
       group-reader:
         - role: consumer-group-read
         - role: consumer-group-update-offset
+        - role: consumer-group-delete-offset
       no-filter:
         - role: topic-read
           patterns: [ "public.*" ]
