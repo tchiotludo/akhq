@@ -8,18 +8,14 @@ afterEach(cleanup);
 const quorum = {
   status: 'AVAILABLE',
   leaderId: 100,
-  leaderEpoch: 2,
-  highWatermark: 0,
   fetchedAt: 1700000000000,
   voters: [
-    { id: 100, leader: true, endpoints: [], logEndOffset: 0, lag: 0, lastFetchTimestamp: null },
+    { id: 100, leader: true, endpoints: [], lag: 0 },
     {
       id: 0,
       leader: false,
       endpoints: ['CONTROLLER://node0:9093'],
-      logEndOffset: null,
-      lag: null,
-      lastFetchTimestamp: null
+      lag: null
     }
   ]
 };
@@ -40,7 +36,6 @@ describe('metadata quorum display', () => {
     expect(screen.getByText('Active')).toBeTruthy();
     expect(screen.getByText('Not active')).toBeTruthy();
     expect(container.querySelectorAll('a').length).toBe(0);
-    expect(container.textContent).toContain('High watermark: 0');
     expect(container.textContent).not.toContain('Invalid Date');
   });
 
@@ -103,7 +98,7 @@ describe('metadata quorum display', () => {
         quorum={{
           ...quorum,
           fetchedAt: 'invalid',
-          voters: quorum.voters.map(voter => ({ ...voter, lastFetchTimestamp: -1 }))
+          voters: quorum.voters.map(voter => ({ ...voter, lastCaughtUpTimestamp: -1 }))
         }}
         loading={false}
         brokerIds={new Set()}
@@ -115,5 +110,23 @@ describe('metadata quorum display', () => {
     rows.forEach(row =>
       expect(within(row).getAllByRole('cell').at(-1).textContent).toBe('Unknown')
     );
+  });
+
+  it('shows when each voter last caught up, relative to the fetch time', () => {
+    render(
+      <MetadataQuorum
+        quorum={{
+          ...quorum,
+          voters: [
+            { ...quorum.voters[0], lastCaughtUpTimestamp: quorum.fetchedAt - 2000 },
+            { ...quorum.voters[1], lastCaughtUpTimestamp: quorum.fetchedAt - 300000 }
+          ]
+        }}
+        loading={false}
+        brokerIds={new Set()}
+      />
+    );
+    expect(screen.getByText('2 s ago')).toBeTruthy();
+    expect(screen.getByText('5 min ago')).toBeTruthy();
   });
 });

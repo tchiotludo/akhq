@@ -6,7 +6,7 @@ import { uriNodes, uriNodePartitions, uriNodeQuorum } from '../../../utils/endpo
 import Root from '../../../components/Root';
 import { withRouter } from '../../../utils/withRouter';
 import MetadataQuorum from './MetadataQuorum';
-import { NodeRoles, NodeRoleSummary } from './NodeRoles';
+import { NodeRoles } from './NodeRoles';
 
 export class NodesList extends Root {
   requestGeneration = 0;
@@ -17,7 +17,8 @@ export class NodesList extends Root {
     loading: true,
     quorum: null,
     quorumLoading: true,
-    nodeError: false
+    nodeError: false,
+    zkControllerId: null
   };
 
   componentDidMount() {
@@ -42,7 +43,8 @@ export class NodesList extends Root {
       quorum: null,
       loading: true,
       quorumLoading: true,
-      nodeError: false
+      nodeError: false,
+      zkControllerId: null
     });
 
     // Quorum failures must not hide the broker list or its details links.
@@ -71,7 +73,11 @@ export class NodesList extends Root {
     let tableNodes = {};
     const setState = () => {
       if (generation === this.requestGeneration)
-        this.setState({ data: Object.values(tableNodes), loading: false });
+        this.setState({
+          data: Object.values(tableNodes),
+          loading: false,
+          zkControllerId: nodes.controller?.id ?? null
+        });
     };
 
     nodes.nodes.forEach(node => {
@@ -116,27 +122,22 @@ export class NodesList extends Root {
   }
 
   render() {
-    const { data, selectedCluster, loading, quorum, quorumLoading, nodeError } = this.state;
+    const { data, selectedCluster, loading, quorum, quorumLoading, nodeError, zkControllerId } =
+      this.state;
     const brokerIds = loading || nodeError ? null : new Set(data.map(node => node.id));
+    // On ZooKeeper clusters the broker-reported controller is the real one; on KRaft it is
+    // an arbitrary broker, so only quorum voters count as controllers.
     const controllerIds =
-      quorum?.status === 'AVAILABLE' ? new Set(quorum.voters.map(voter => voter.id)) : null;
+      quorum?.status === 'AVAILABLE'
+        ? new Set(quorum.voters.map(voter => voter.id))
+        : quorum?.status === 'UNSUPPORTED'
+          ? new Set(zkControllerId === null ? [] : [zkControllerId])
+          : null;
     return (
       <div>
         <Header title="Nodes" />
-        <button
-          type="button"
-          className="btn btn-theme-secondary mb-3"
-          onClick={() => this.getNodes()}
-          disabled={loading || quorumLoading}
-        >
-          Refresh nodes
-        </button>
         {nodeError && <p role="alert">Broker information could not be loaded.</p>}
-        <NodeRoleSummary brokerIds={brokerIds} quorum={quorum} loading={loading || quorumLoading} />
         <h2>Brokers</h2>
-        <p className="small text-body-secondary">
-          Partition leaders are elected per topic partition, independently of the active controller.
-        </p>
         <Table
           loading={loading}
           columns={[
@@ -146,9 +147,7 @@ export class NodesList extends Root {
               colName: 'Id',
               type: 'text',
               sortable: true,
-              cell: (obj, col) => {
-                return <span className="badge bg-info">{obj[col.accessor] ?? ''}</span>;
-              }
+              cell: (obj, col) => obj[col.accessor] ?? ''
             },
             {
               id: 'roles',

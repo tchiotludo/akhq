@@ -5,15 +5,21 @@ import { NodeRoles } from './NodeRoles';
 const statusMessages = {
   UNSUPPORTED: 'Metadata quorum queries are not supported by this cluster.',
   FORBIDDEN: 'The Kafka connection is not authorized to describe the metadata quorum.',
-  TIMED_OUT: 'The metadata quorum query timed out. Refresh to try again.',
-  UNAVAILABLE: 'Metadata quorum information could not be loaded. Refresh to try again.'
+  TIMED_OUT: 'The metadata quorum query timed out. Reload the page to try again.',
+  UNAVAILABLE: 'Metadata quorum information could not be loaded. Reload the page to try again.'
 };
 
 const valueOrUnknown = value => value ?? 'Unknown';
-const timestamp = value => {
-  if (value === null || value === undefined || value < 0) return 'Unknown';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toISOString();
+
+const isTimestamp = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+// Relative to the AKHQ fetch time, so the browser clock does not matter.
+const caughtUpAgo = (timestamp, fetchedAt) => {
+  if (!isTimestamp(timestamp) || !isTimestamp(fetchedAt)) return 'Unknown';
+  const seconds = Math.max(0, Math.round((fetchedAt - timestamp) / 1000));
+  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  return `${Math.floor(seconds / 3600)} h ago`;
 };
 
 export default function MetadataQuorum({ quorum, loading, brokerIds }) {
@@ -22,6 +28,7 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
     quorum?.status === 'AVAILABLE'
       ? quorum.voters.find(voter => voter.id === quorum.leaderId)
       : null;
+  const voters = quorum?.voters ?? [];
   return (
     <section className="mt-4" aria-label="KRaft controllers">
       <h2>KRaft controllers</h2>
@@ -31,11 +38,6 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
         <p role="status">{statusMessages[quorum?.status] || statusMessages.UNAVAILABLE}</p>
       ) : (
         <>
-          <p>
-            Active controller: {valueOrUnknown(activeController?.id)} · Leader epoch:{' '}
-            {valueOrUnknown(quorum.leaderEpoch)} · High watermark:{' '}
-            {valueOrUnknown(quorum.highWatermark)}
-          </p>
           <div className="table-responsive">
             <table className="table table-bordered table-striped">
               <thead>
@@ -45,9 +47,8 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
                     'Observed roles',
                     'Controller status',
                     'Controller endpoints',
-                    'Log end offset',
                     'Lag',
-                    'Last fetch (UTC)'
+                    'Last caught up'
                   ].map(label => (
                     <th key={label} scope="col">
                       {label}
@@ -56,7 +57,7 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
                 </tr>
               </thead>
               <tbody>
-                {quorum.voters.map(voter => (
+                {voters.map(voter => (
                   <tr key={voter.id}>
                     <td>{voter.id}</td>
                     <td>
@@ -65,7 +66,6 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
                     <td>
                       <span
                         className={`badge ${activeController?.id === voter.id ? 'text-bg-primary' : 'text-bg-secondary'}`}
-                        title="Whether this voter is the current quorum leader; this is not a node health check."
                       >
                         {!activeController
                           ? 'Unknown'
@@ -75,20 +75,14 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
                       </span>
                     </td>
                     <td>{voter.endpoints.length ? voter.endpoints.join(', ') : 'Not reported'}</td>
-                    <td>{valueOrUnknown(voter.logEndOffset)}</td>
                     <td>{valueOrUnknown(voter.lag)}</td>
-                    <td>{timestamp(voter.lastFetchTimestamp)}</td>
+                    <td>{caughtUpAgo(voter.lastCaughtUpTimestamp, quorum.fetchedAt)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {quorum.voters.length === 0 && <p>No controller voters are visible to this user.</p>}
-          <p className="small text-body-secondary">
-            Roles reflect broker discovery and quorum membership, not configured process roles or
-            node health. Missing roles, endpoints or timestamps do not mean a node is down. Last
-            updated: {timestamp(quorum.fetchedAt)}
-          </p>
+          {voters.length === 0 && <p>No controller voters are visible to this user.</p>}
         </>
       )}
     </section>
@@ -101,17 +95,14 @@ MetadataQuorum.propTypes = {
   quorum: PropTypes.shape({
     status: PropTypes.string.isRequired,
     leaderId: PropTypes.number,
-    leaderEpoch: PropTypes.number,
-    highWatermark: PropTypes.number,
     fetchedAt: PropTypes.number,
     voters: PropTypes.arrayOf(
       PropTypes.shape({
         id: PropTypes.number.isRequired,
         leader: PropTypes.bool.isRequired,
         endpoints: PropTypes.arrayOf(PropTypes.string).isRequired,
-        logEndOffset: PropTypes.number,
         lag: PropTypes.number,
-        lastFetchTimestamp: PropTypes.number
+        lastCaughtUpTimestamp: PropTypes.number
       })
     )
   })

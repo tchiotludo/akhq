@@ -69,9 +69,7 @@ public class MetadataQuorumRepository {
                     .id(voter.replicaId())
                     .leader(voter.replicaId() == quorum.leaderId())
                     .endpoints(endpoints)
-                    .logEndOffset(offset)
                     .lag(lag)
-                    .lastFetchTimestamp(timestamp(voter.lastFetchTimestamp()))
                     .lastCaughtUpTimestamp(timestamp(voter.lastCaughtUpTimestamp()))
                     .build();
             }).toList();
@@ -79,8 +77,6 @@ public class MetadataQuorumRepository {
         return MetadataQuorum.builder()
             .status(MetadataQuorum.Status.AVAILABLE)
             .leaderId(quorum.leaderId() < 0 ? null : quorum.leaderId())
-            .leaderEpoch(quorum.leaderEpoch() < 0 ? null : quorum.leaderEpoch())
-            .highWatermark(quorum.highWatermark() < 0 ? null : quorum.highWatermark())
             .fetchedAt(System.currentTimeMillis())
             .voters(voters)
             .build();

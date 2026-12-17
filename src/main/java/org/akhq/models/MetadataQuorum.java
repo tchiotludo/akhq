@@ -15,8 +15,6 @@ public class MetadataQuorum {
 
     private Status status;
     private Integer leaderId;
-    private Long leaderEpoch;
-    private Long highWatermark;
     private long fetchedAt;
     private List<Voter> voters;
 
@@ -27,9 +25,7 @@ public class MetadataQuorum {
         private int id;
         private boolean leader;
         private List<String> endpoints;
-        private Long logEndOffset;
         private Long lag;
-        private Long lastFetchTimestamp;
         private Long lastCaughtUpTimestamp;
     }
 }

@@ -99,9 +99,6 @@ describe('node roles across cluster layouts', () => {
     expect(within(brokers).queryByText('False')).toBeNull();
     expect(within(controllers).getAllByText('Active')).toHaveLength(1);
     expect(within(controllers).getAllByText('Not active')).toHaveLength(2);
-    expect(screen.getByRole('region', { name: 'Visible node roles' }).textContent).toMatch(
-      /Both roles\s*3/
-    );
     expect(within(brokers).getAllByRole('link')[0].getAttribute('href')).toBe('/ui/test/node/0');
   });
 
@@ -109,9 +106,6 @@ describe('node roles across cluster layouts', () => {
     const [brokers, controllers] = renderLayout([1, 2, 3], [100, 101, 102]);
     expect(within(brokers).queryByText('Controller')).toBeNull();
     expect(within(controllers).queryByText('Broker')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Visible node roles' }).textContent).toMatch(
-      /Both roles\s*0/
-    );
   });
 
   it('identifies the shared node in a mixed layout without assigning the role to other brokers', () => {
@@ -119,9 +113,6 @@ describe('node roles across cluster layouts', () => {
     expect(within(brokers).getAllByText('Controller')).toHaveLength(1);
     const combinedRow = within(brokers).getByText('Controller').closest('tr');
     expect(within(combinedRow).getByText('0')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Visible node roles' }).textContent).toMatch(
-      /Both roles\s*1/
-    );
   });
 
   it('preserves brokers and marks controller discovery unknown after a quorum timeout', () => {
@@ -129,9 +120,6 @@ describe('node roles across cluster layouts', () => {
     expect(within(brokers).getAllByText('Broker')).toHaveLength(3);
     expect(within(brokers).getAllByText('Controller role unknown')).toHaveLength(3);
     expect(screen.getAllByRole('table')).toHaveLength(1);
-    expect(screen.getByRole('region', { name: 'Visible node roles' }).textContent).toMatch(
-      /Both roles\s*Unknown/
-    );
   });
 
   it('preserves controller membership when broker discovery fails', () => {
@@ -144,8 +132,21 @@ describe('node roles across cluster layouts', () => {
     expect(screen.getByText('Broker information could not be loaded.').getAttribute('role')).toBe(
       'alert'
     );
-    expect(screen.getByRole('region', { name: 'Visible node roles' }).textContent).toMatch(
-      /Brokers\s*Unknown/
-    );
+  });
+
+  it('shows the ZooKeeper controller broker without unknown controller roles', () => {
+    const [brokers] = renderLayout([1, 2], [], {
+      quorum: { status: 'UNSUPPORTED' },
+      zkControllerId: 2
+    });
+    expect(within(brokers).getAllByText('Broker')).toHaveLength(2);
+    expect(within(brokers).queryByText('Controller role unknown')).toBeNull();
+    const controllerRow = within(brokers).getByText('Controller').closest('tr');
+    expect(within(controllerRow).getAllByRole('cell')[0].textContent).toBe('2');
+  });
+
+  it('ignores the broker-reported controller on a KRaft cluster', () => {
+    const [brokers] = renderLayout([1, 2, 3], [100, 101, 102], { zkControllerId: 2 });
+    expect(within(brokers).queryByText('Controller')).toBeNull();
   });
 });
