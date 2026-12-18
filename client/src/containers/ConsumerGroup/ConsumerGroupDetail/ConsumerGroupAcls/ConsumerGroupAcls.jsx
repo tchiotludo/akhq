@@ -16,9 +16,10 @@ class TopicAcls extends Root {
 
   async getAcls() {
     let acls = [];
-    const { clusterId, consumerGroupId } = this.props;
+    const { clusterId, consumerGroupId, aclsUri } = this.props;
 
-    acls = await this.getApi(uriConsumerGroupAcls(clusterId, consumerGroupId));
+    // aclsUri lets the share group page reuse this tab
+    acls = await this.getApi(aclsUri || uriConsumerGroupAcls(clusterId, consumerGroupId));
     this.handleData(acls.data);
   }
 

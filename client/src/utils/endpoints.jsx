@@ -325,6 +325,46 @@ export const uriDeleteGroupOffsets = (clusterId, groupId, topicName) => {
   return `${apiUrl}/${clusterId}/group/${encodeURIComponent(groupId)}/topic/${topicName}`;
 };
 
+export const uriShareGroups = (clusterId, search, pageNumber) => {
+  return `${apiUrl}/${clusterId}/share-group?search=${encodeURIComponent(search)}&page=${pageNumber}`;
+};
+
+export const uriShareGroup = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}`;
+};
+
+export const uriShareGroupUpdate = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}/offsets`;
+};
+
+export const uriShareGroupOffsetsByTimestamp = (clusterId, groupId, timestamp) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(
+    groupId
+  )}/offsets/start?timestamp=${encodeURIComponent(timestamp)}`;
+};
+
+export const uriShareGroupDeleteOffsets = (clusterId, groupId, topicName) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(
+    groupId
+  )}/topic/${encodeURIComponent(topicName)}`;
+};
+
+export const uriShareGroupDelete = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}`;
+};
+
+export const uriShareGroupMembers = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}/members`;
+};
+
+export const uriShareGroupOffsets = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}/offsets`;
+};
+
+export const uriShareGroupAcls = (clusterId, groupId) => {
+  return `${apiUrl}/${clusterId}/share-group/${encodeURIComponent(groupId)}/acls`;
+};
+
 export const uriAclsList = (clusterId, search) => {
   let url = `${apiUrl}/${clusterId}/acls`;
   return search ? `${url}?search=${search}` : url;
