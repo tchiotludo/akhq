@@ -51,6 +51,8 @@ class Base extends Root {
         return { label: 'Live Tail', id: '' };
       case 'group':
         return { label: 'Consumer Groups', id: decodeSegment(segments[3]) };
+      case 'share-group':
+        return { label: 'Share Groups', id: decodeSegment(segments[3]) };
       case 'acls':
         return { label: 'Acls', id: decodeSegment(segments[3]) };
       case 'schema': {

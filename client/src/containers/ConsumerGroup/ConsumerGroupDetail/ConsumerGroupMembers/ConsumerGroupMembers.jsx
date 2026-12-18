@@ -20,8 +20,9 @@ class ConsumerGroupMembers extends Root {
   async getConsumerGroupMembers() {
     const { selectedCluster, selectedConsumerGroup } = this.state;
 
+    // membersUri lets the share group page reuse this tab
     const members = await this.getApi(
-      uriConsumerGroupMembers(selectedCluster, selectedConsumerGroup)
+      this.props.membersUri || uriConsumerGroupMembers(selectedCluster, selectedConsumerGroup)
     );
 
     this.handleData(members.data);

@@ -94,6 +94,24 @@ describe('Sidebar', () => {
     expect(sidebar.props.router.navigate).not.toHaveBeenCalled();
   });
 
+  it('highlights only the menu item of the current section', () => {
+    const sidebar = buildSidebar({
+      location: { pathname: '/ui/local/share-group/workers/topics' }
+    });
+    const className = (tab, label) => sidebar.renderMenuItem(null, tab, label).props.className;
+
+    expect(className(constants.SHARE_GROUP, 'Share Groups')).toBe('active');
+    expect(className(constants.GROUP, 'Consumer Groups')).toBe('');
+  });
+
+  it('does not highlight a section named in a resource id', () => {
+    const sidebar = buildSidebar({ location: { pathname: '/ui/local/topic/group-events' } });
+    const className = (tab, label) => sidebar.renderMenuItem(null, tab, label).props.className;
+
+    expect(className(constants.TOPIC, 'Topics')).toBe('active');
+    expect(className(constants.GROUP, 'Consumer Groups')).toBe('');
+  });
+
   it('positions collapsed flyouts next to the sidebar and within the viewport', () => {
     const sidebar = buildSidebar({ expanded: false });
     const element = {

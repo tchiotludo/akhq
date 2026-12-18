@@ -18,6 +18,18 @@ export function calculateTopicOffsetLag(topicOffsets, topicId) {
   return offsetLag;
 }
 
+/**
+ * Sum of the lag Kafka reports for each partition of a share group on a topic.
+ * Partitions without lag (no start offset yet) are left out; returns null if none has lag.
+ */
+export function calculateShareGroupTopicLag(shareGroupOffsets, topicId) {
+  const lags = shareGroupOffsets
+    .filter(offset => offset.topic === topicId && offset.lag !== undefined && offset.lag !== null)
+    .map(offset => offset.lag);
+
+  return lags.length > 0 ? lags.reduce((sum, lag) => sum + lag, 0) : null;
+}
+
 export function groupedTopicOffset(offsets) {
   return (offsets || []).reduce((accumulator, r) => {
     if (accumulator[r.topic] === undefined) {
