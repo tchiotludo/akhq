@@ -2,7 +2,9 @@ package org.akhq.utils;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.regex.Pattern;
 
 public class ContentUtils {
@@ -74,16 +76,58 @@ public class ContentUtils {
     }
 
     /**
+     * Decodes an AMQP 1.0 string or timestamp. Azure Event Hubs exposes the properties of messages sent
+     * over AMQP (IoT Hub ones for example) as Kafka headers in this encoding: a type marker, then the content.
+     * The markers are UTF-8 continuation bytes, so they never start a valid UTF-8 string.
+     * &lt;p&gt;
+     * The encoding is ambiguous with raw numbers: a number whose bytes form a valid AMQP string (e.g. the short
+     * {@code 0xA100}, which is the empty AMQP string) is shown as that string.
+     *
+     * @param value the bytes to decode
+     * @return the decoded {@code String} or {@code Instant}, or {@code null} if it is not such a value
+     */
+    private static Object asAmqp(byte[] value) {
+        if (value.length < 2) {
+            return null;
+        }
+
+        ByteBuffer buffer = ByteBuffer.wrap(value);
+        return switch (buffer.get() & 0xFF) {
+            case 0xA1 -> asAmqpString(buffer, buffer.get() & 0xFF);
+            case 0xB1 -> value.length >= 5 ? asAmqpString(buffer, buffer.getInt()) : null;
+            case 0x83 -> value.length == 9 ? Instant.ofEpochMilli(buffer.getLong()) : null;
+            default -> null;
+        };
+    }
+
+    private static String asAmqpString(ByteBuffer buffer, int length) {
+        if (buffer.remaining() != length) {
+            return null;
+        }
+
+        // strict decoding: an AMQP string may hold any Unicode character, control characters included
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(buffer).toString();
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    /**
      * Converts the given bytes either into a {@code java.lang.string}, {@code int}, {@code long} or {@code short} depending on the content it contains.
+     * AMQP 1.0 encoded strings and timestamps are decoded too.
      * @param value     the bytes to convert
-     * @return  the value as an  {@code java.lang.string}, {@code int}, {@code long} or {@code short}
+     * @return  the value as an  {@code java.lang.string}, {@code java.time.Instant}, {@code int}, {@code long} or {@code short}
      */
     public static Object convertToObject(byte[] value) {
         Object valueAsObject = null;
 
         if (value != null) {
             try {
-                if (ContentUtils.isValidUTF8(value)) {
+                Object amqpValue = ContentUtils.asAmqp(value);
+                if (amqpValue != null) {
+                    valueAsObject = amqpValue;
+                } else if (ContentUtils.isValidUTF8(value)) {
                     valueAsObject = new String(value);
                 } else {
                     try {
