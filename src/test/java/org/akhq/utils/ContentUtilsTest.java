@@ -111,4 +111,11 @@ public class ContentUtilsTest {
         assertEquals(new String(value), ContentUtils.convertToObject(value));
     }
 
+    @Test
+    void testHeaderValueTwoBytesUTF8() {
+        for (String testValue : new String[]{"é", "café", "Ñandú", "Привет", "שלום"}) {
+            assertEquals(testValue, ContentUtils.convertToObject(testValue.getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
 }
