@@ -16,7 +16,7 @@ public class ContentUtils {
      * data path. {@link Pattern} is immutable and thread safe, so a single shared instance is safe.
      */
     private static final Pattern UTF8_VALIDATION_PATTERN = Pattern.compile("\\A(\n" +
-        "  [\\x09\\x0A\\x0D\\x20-\\x7E]             # ASCII\\n" +
+        "  [\\x09\\x0A\\x0D\\x20-\\x7E]             # ASCII\n" +
         "| [\\xC2-\\xDF][\\x80-\\xBF]               # non-overlong 2-byte\n" +
         "|  \\xE0[\\xA0-\\xBF][\\x80-\\xBF]         # excluding overlongs\n" +
         "| [\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]{2}  # straight 3-byte\n" +
