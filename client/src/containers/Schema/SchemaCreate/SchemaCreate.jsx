@@ -2,7 +2,7 @@ import React from 'react';
 import Header from '../../Header';
 import Joi from 'joi-browser';
 import Form from '../../../components/Form/Form';
-import { uriSchemaCreate } from '../../../utils/endpoints';
+import { uriClusters, uriSchemaCreate } from '../../../utils/endpoints';
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { withRouter } from '../../../utils/withRouter';
@@ -32,6 +32,30 @@ class SchemaCreate extends Form {
     errors: {}
   };
 
+  componentDidMount() {
+    this.loadSchemaRegistryTypes();
+  }
+
+  async loadSchemaRegistryTypes() {
+    const { clusterId } = this.props.params;
+    const allSchemaTypes = [
+      { _id: 'AVRO', name: 'AVRO' },
+      { _id: 'JSON', name: 'JSON' },
+      { _id: 'PROTOBUF', name: 'PROTOBUF' }
+    ];
+
+    try {
+      const response = await this.getApi(uriClusters());
+      const cluster = response.data.find(item => item.id === clusterId);
+      const schemaTypeSelect =
+        cluster?.registryType === 'AZURE' ? [{ _id: 'AVRO', name: 'AVRO' }] : allSchemaTypes;
+
+      this.setState({ schemaTypeSelect });
+    } catch (error) {
+      this.setState({ schemaTypeSelect: allSchemaTypes });
+    }
+  }
+
   schema = {
     subject: Joi.string().required().label('subject'),
     compatibilityLevel: Joi.string().label('Compatibility').required(),
@@ -57,7 +81,13 @@ class SchemaCreate extends Form {
     if (formData.schemaType === 'PROTOBUF') {
       schemaData = formData.schemaData;
     } else {
-      const parsedSchemaData = JSON.parse(formData.schemaData);
+      let parsedSchemaData;
+      try {
+        parsedSchemaData = JSON.parse(formData.schemaData);
+      } catch (error) {
+        this.setState({ errors: { schemaData: 'Schema must be valid JSON' } });
+        return;
+      }
       schemaData = parsedSchemaData.schema
         ? JSON.stringify(parsedSchemaData.schema)
         : formData.schemaData;
@@ -86,7 +116,7 @@ class SchemaCreate extends Form {
         <form
           encType="multipart/form-data"
           className="khq-form khq-form-config"
-          onSubmit={() => this.doSubmit()}
+          onSubmit={e => this.handleSubmit(e)}
         >
           <Header title="Create a schema" />
           {this.renderInput('subject', 'Subject', 'Subject')}
@@ -119,14 +149,7 @@ class SchemaCreate extends Form {
               }
             });
           })}
-          {this.renderButton(
-            'Create',
-            () => {
-              this.doSubmit();
-            },
-            undefined,
-            'button'
-          )}
+          {this.renderButton('Create', undefined, undefined, 'submit')}
         </form>
       </div>
     );

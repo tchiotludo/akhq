@@ -1,5 +1,8 @@
 package org.akhq.modules;
 
+import com.azure.data.schemaregistry.SchemaRegistryClientBuilder;
+import com.azure.identity.DefaultAzureCredentialBuilder;
+import com.azure.core.credential.TokenCredential;
 import com.google.common.collect.ImmutableMap;
 import io.confluent.kafka.schemaregistry.SchemaProvider;
 import io.confluent.kafka.schemaregistry.avro.AvroSchemaProvider;
@@ -21,6 +24,8 @@ import jakarta.inject.Singleton;
 import org.akhq.configs.AbstractProperties;
 import org.akhq.configs.Connection;
 import org.akhq.configs.Default;
+import org.akhq.configs.SchemaRegistryType;
+import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -32,6 +37,7 @@ import org.codehaus.httpcache4j.uri.URIBuilder;
 import org.akhq.clients.connect.KafkaConnectApiClient;
 
 import java.time.Duration;
+import java.net.URI;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -74,6 +80,27 @@ public class KafkaModule {
             .get();
     }
 
+    public boolean isAzureEventHub(String clusterId) throws InvalidClusterException {
+        Connection.SchemaRegistry schemaRegistry = this.getConnection(clusterId).getSchemaRegistry();
+        return schemaRegistry != null && schemaRegistry.getType() == SchemaRegistryType.AZURE;
+    }
+
+    public String getAzureFullyQualifiedNamespace(String clusterId) throws InvalidClusterException {
+        Connection.SchemaRegistry schemaRegistry = this.getConnection(clusterId).getSchemaRegistry();
+        if (schemaRegistry == null || schemaRegistry.getUrl() == null || schemaRegistry.getUrl().isBlank()) {
+            throw new IllegalArgumentException("Azure Schema Registry URL is required for cluster '" + clusterId + "'");
+        }
+
+        String configuredUrl = schemaRegistry.getUrl().trim();
+        URI uri = URI.create(configuredUrl.contains("://") ? configuredUrl : "https://" + configuredUrl);
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("Azure Schema Registry URL does not contain a valid namespace");
+        }
+
+        return host.contains(".") ? host : host + ".servicebus.windows.net";
+    }
+
     private Properties getDefaultsProperties(List<? extends AbstractProperties> current, String type) {
         Properties properties = new Properties();
 
@@ -94,6 +121,10 @@ public class KafkaModule {
         props.putAll(this.getDefaultsProperties(this.defaults, "consumer"));
         props.putAll(this.getDefaultsProperties(this.connections, clusterId));
 
+        if (this.isAzureEventHub(clusterId)) {
+            props.putIfAbsent(CommonClientConfigs.METADATA_CLUSTER_CHECK_ENABLE_CONFIG, false);
+        }
+
         return props;
     }
 
@@ -106,6 +137,14 @@ public class KafkaModule {
         props.putAll(this.getDefaultsProperties(this.defaults, "producer"));
         props.putAll(this.getDefaultsProperties(this.connections, clusterId));
 
+        if (this.isAzureEventHub(clusterId)) {
+            props.putIfAbsent(CommonClientConfigs.METADATA_CLUSTER_CHECK_ENABLE_CONFIG, false);
+            props.putIfAbsent(CommonClientConfigs.CONNECTIONS_MAX_IDLE_MS_CONFIG, 180_000);
+            props.putIfAbsent(CommonClientConfigs.METADATA_MAX_AGE_CONFIG, 180_000);
+            props.putIfAbsent(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 60_000);
+            props.putIfAbsent(ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 1_000_000);
+        }
+
         return props;
     }
 
@@ -117,6 +156,10 @@ public class KafkaModule {
         Properties props = new Properties();
         props.putAll(this.getDefaultsProperties(this.defaults, "admin"));
         props.putAll(this.getDefaultsProperties(this.connections, clusterId));
+
+        if (this.isAzureEventHub(clusterId)) {
+            props.putIfAbsent(CommonClientConfigs.METADATA_CLUSTER_CHECK_ENABLE_CONFIG, false);
+        }
 
         return props;
     }
@@ -449,5 +492,43 @@ public class KafkaModule {
         }
 
         return this.ksqlDbClient.get(clusterId);
+    }
+
+    private final Map<String, com.azure.data.schemaregistry.SchemaRegistryClient> azureSchemaRegistryClient = new HashMap<>();
+    private final Map<String, TokenCredential> azureSchemaRegistryCredentials = new HashMap<>();
+
+    public TokenCredential getAzureSchemaRegistryCredential(String clusterId) throws InvalidClusterException {
+        if (!this.clusterExists(clusterId)) {
+            throw new InvalidClusterException(INVALID_CLUSTER + clusterId + "'");
+        }
+        return this.azureSchemaRegistryCredentials.computeIfAbsent(
+            clusterId,
+            ignored -> new DefaultAzureCredentialBuilder().build()
+        );
+    }
+
+    public com.azure.data.schemaregistry.SchemaRegistryClient getAzureSchemaRegistryClient(String clusterId) throws InvalidClusterException {
+        if (!this.clusterExists(clusterId)) {
+            throw new InvalidClusterException(INVALID_CLUSTER + clusterId + "'");
+        }
+        if(!this.azureSchemaRegistryClient.containsKey(clusterId)){
+            // Create Schema Registry client
+            com.azure.data.schemaregistry.SchemaRegistryClient client = new  SchemaRegistryClientBuilder()
+                .fullyQualifiedNamespace(getAzureFullyQualifiedNamespace(clusterId))
+                .credential(getAzureSchemaRegistryCredential(clusterId))
+                .buildClient();
+            azureSchemaRegistryClient.put(clusterId, client);
+        }
+        return azureSchemaRegistryClient.get(clusterId);
+    }
+
+    public String getAzureGroupeName (String clusterId) throws InvalidClusterException {
+        if (!this.clusterExists(clusterId)) {
+            throw new InvalidClusterException(INVALID_CLUSTER + clusterId + "'");
+        }
+        Connection connection = this.getConnection(clusterId);
+        Connection.SchemaRegistry schemaRegistry = connection.getSchemaRegistry();
+        Map<String, String> properties = schemaRegistry.getProperties();
+        return properties.get("schema.group");
     }
 }
