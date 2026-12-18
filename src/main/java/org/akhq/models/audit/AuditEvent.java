@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
     @JsonSubTypes.Type(value = TopicAuditEvent.class, name = "TOPIC"),
     @JsonSubTypes.Type(value = RecordAuditEvent.class, name = "RECORD"),
     @JsonSubTypes.Type(value = ConsumerGroupAuditEvent.class, name = "CONSUMER_GROUP"),
+    @JsonSubTypes.Type(value = ShareGroupAuditEvent.class, name = "SHARE_GROUP"),
     @JsonSubTypes.Type(value = SchemaAuditEvent.class, name = "SCHEMA"),
     @JsonSubTypes.Type(value = ConnectAuditEvent.class, name = "CONNECT")
 })
@@ -24,6 +25,9 @@ public abstract class AuditEvent {
         CONSUMER_GROUP_UPDATE_OFFSETS,
         CONSUMER_GROUP_DELETE_OFFSETS,
         CONSUMER_GROUP_DELETE,
+        SHARE_GROUP_UPDATE_OFFSETS,
+        SHARE_GROUP_DELETE_OFFSETS,
+        SHARE_GROUP_DELETE,
         TOPIC_CREATE,
         TOPIC_CONFIG_CHANGE,
         TOPIC_INCREASE_PARTITION,

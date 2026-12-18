@@ -4,6 +4,7 @@ package org.akhq.modules;
 import com.google.common.collect.ImmutableMap;
 import org.akhq.models.Partition;
 import org.akhq.models.audit.ConsumerGroupAuditEvent;
+import org.akhq.models.audit.ShareGroupAuditEvent;
 import org.akhq.models.audit.TopicAuditEvent;
 import org.akhq.utils.Logger;
 import org.apache.kafka.clients.admin.*;
@@ -384,6 +385,58 @@ abstract public class AbstractKafkaWrapper {
             .stream()
             .filter(e -> groups.contains(e.getKey()))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    public void alterShareGroupOffsets(String clusterId, String groupName, Map<TopicPartition, Long> offsets) throws ExecutionException {
+        AlterShareGroupOffsetsResult result = kafkaModule.getAdminClient(clusterId).alterShareGroupOffsets(groupName, offsets);
+
+        ApiException error = null;
+        try {
+            Logger.call(result.all(), "Alter ShareGroup Offsets {}", Collections.singletonList(groupName));
+        } catch (ApiException e) {
+            error = e;
+        }
+
+        // The update is not transactional: audit every topic with at least one partition updated
+        offsets.keySet().stream()
+            .filter(partition -> !result.partitionResult(partition).isCompletedExceptionally())
+            .map(TopicPartition::topic)
+            .distinct()
+            .forEach(topic -> auditModule.save(ShareGroupAuditEvent.updateOffsets(clusterId, topic, groupName)));
+
+        clearShareGroups();
+
+        if (error != null) {
+            throw error;
+        }
+    }
+
+    public void deleteShareGroupOffsets(String clusterId, String groupName, String topicName) throws ExecutionException {
+        Logger.call(
+            kafkaModule.getAdminClient(clusterId).deleteShareGroupOffsets(groupName, Collections.singleton(topicName)).all(),
+            "Delete ShareGroup Offsets {}",
+            Arrays.asList(groupName, topicName)
+        );
+
+        auditModule.save(ShareGroupAuditEvent.deleteGroupOffsets(clusterId, groupName, topicName));
+        clearShareGroups();
+    }
+
+    public void deleteShareGroup(String clusterId, String groupName) throws ExecutionException {
+        Logger.call(
+            kafkaModule.getAdminClient(clusterId).deleteShareGroups(Collections.singleton(groupName)).all(),
+            "Delete ShareGroup {}",
+            Collections.singletonList(groupName)
+        );
+
+        auditModule.save(ShareGroupAuditEvent.deleteGroup(clusterId, groupName));
+        clearShareGroups();
+    }
+
+    private void clearShareGroups() {
+        this.listShareGroups.clear();
+        this.describeShareGroups.clear();
+        this.shareGroupOffsets.clear();
     }
 
     private final Map<String, Map<Integer, Map<String, LogDirDescription>>> logDirs = new HashMap<>();

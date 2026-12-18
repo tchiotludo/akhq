@@ -17,6 +17,10 @@ akhq can be configured to emit audit event to a kafka cluster for the following 
   - Update offsets
   - Delete offsets
   - Delete consumer group
+- Share group level
+  - Update offsets (one event per topic)
+  - Delete offsets
+  - Delete share group
 - Schema registry
   - Create new schema for a subject
   - Update existing schema for a subject
