@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import MetadataQuorum from './MetadataQuorum';
+import '../../../i18n';
 
 afterEach(cleanup);
 

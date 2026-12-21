@@ -1,5 +1,6 @@
 import React from 'react';
 import './index.scss';
+import './i18n';
 import App from './App';
 import * as serviceWorker from './serviceWorker';
 import { basePath } from './utils/endpoints';

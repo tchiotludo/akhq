@@ -11,6 +11,7 @@ frontend {
     nodeVersion = '26.12.1'
     corepackVersion = '0.35.0'
     assembleScript = 'run build'
+    checkScript = 'run check:i18n'
     maxDownloadAttempts = 5
 }
 
@@ -36,10 +37,6 @@ tasks.named('assembleFrontend') {
 
     inputs.dir('src')
     outputs.dir('build')
-}
-
-tasks.named('checkFrontend') {
-    enabled = false
 }
 
 copyClientResources {

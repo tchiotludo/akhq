@@ -7,6 +7,7 @@ import Root from '../../../components/Root';
 import { withRouter } from '../../../utils/withRouter';
 import MetadataQuorum from './MetadataQuorum';
 import { NodeRoles } from './NodeRoles';
+import { withTranslation } from 'react-i18next';
 
 export class NodesList extends Root {
   requestGeneration = 0;
@@ -113,7 +114,7 @@ export class NodesList extends Root {
       .catch(() => {
         // Partition statistics are optional; keep the broker and quorum information visible.
         Object.values(tableNodes).forEach(node => {
-          node.partition = 'Unavailable';
+          node.partition = null;
         });
         setState();
       });
@@ -122,6 +123,7 @@ export class NodesList extends Root {
   }
 
   render() {
+    const { t } = this.props;
     const { data, selectedCluster, loading, quorum, quorumLoading, nodeError, zkControllerId } =
       this.state;
     const brokerIds = loading || nodeError ? null : new Set(data.map(node => node.id));
@@ -135,23 +137,23 @@ export class NodesList extends Root {
           : null;
     return (
       <div>
-        <Header title="Nodes" />
-        {nodeError && <p role="alert">Broker information could not be loaded.</p>}
-        <h2>Brokers</h2>
+        <Header title={t('Nodes')} />
+        {nodeError && <p role="alert">{t('Broker information could not be loaded.')}</p>}
+        <h2>{t('Brokers')}</h2>
         <Table
           loading={loading}
           columns={[
             {
               id: 'id',
               accessor: 'id',
-              colName: 'Id',
+              colName: t('Id'),
               type: 'text',
               sortable: true,
               cell: (obj, col) => obj[col.accessor] ?? ''
             },
             {
               id: 'roles',
-              colName: 'Observed roles',
+              colName: t('Observed roles'),
               type: 'text',
               sortable: false,
               cell: obj => <NodeRoles broker={true} controller={controllerIds?.has(obj.id)} />
@@ -159,21 +161,27 @@ export class NodesList extends Root {
             {
               id: 'host',
               accessor: 'host',
-              colName: 'Broker endpoint',
+              colName: t('Broker endpoint'),
               type: 'text',
               sortable: true
             },
             {
               id: 'partition',
               accessor: 'partition',
-              colName: 'Partition leaders (% of total)',
+              colName: t('Partition leaders (% of total)'),
               type: 'text',
-              sortable: false
+              sortable: false,
+              cell: obj =>
+                obj.partition === undefined
+                  ? undefined
+                  : obj.partition === null
+                    ? t('Unavailable')
+                    : obj.partition
             },
             {
               id: 'rack',
               accessor: 'rack',
-              colName: 'Rack',
+              colName: t('Rack'),
               type: 'text',
               sortable: true
             }
@@ -191,4 +199,4 @@ export class NodesList extends Root {
   }
 }
 
-export default withRouter(NodesList);
+export default withRouter(withTranslation()(NodesList));

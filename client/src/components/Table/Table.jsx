@@ -68,7 +68,7 @@ class Table extends Component {
                   <th
                     id="headerColumn"
                     className="header-text"
-                    key={`firstHead${column.colName}${index}`}
+                    key={`firstHead${column.id ?? column.accessor ?? column.colName}${index}`}
                     colSpan={column.colSpan}
                   >
                     {column.colName}
@@ -86,7 +86,10 @@ class Table extends Component {
             {columns.map((column, index) => {
               if (!column.extraRow) {
                 return (
-                  <th className="header-text" key={`secondHead${column.colName}${index}`}>
+                  <th
+                    className="header-text"
+                    key={`secondHead${column.id ?? column.accessor ?? column.colName}${index}`}
+                  >
                     <div className="header-content">
                       {!loading && data && data.length > 0 && column.id === 'checkboxes' ? (
                         <>

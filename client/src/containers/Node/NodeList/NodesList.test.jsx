@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { NodesList } from './NodesList';
+import i18n from '../../../i18n';
 
 vi.mock('../../Header', () => ({ default: ({ title }) => <h1>{title}</h1> }));
 afterEach(cleanup);
 
 function instance() {
-  const list = new NodesList({ params: { clusterId: 'test' } });
+  const list = new NodesList({ params: { clusterId: 'test' }, t: i18n.t });
   list.setState = update => {
     list.state = { ...list.state, ...update };
   };
@@ -26,7 +27,8 @@ describe('Nodes loading', () => {
     expect(list.state.data[0].id).toBe(0);
     expect(list.state.quorum.status).toBe('UNAVAILABLE');
     expect(list.state.loading).toBe(false);
-    expect(list.state.data[0].partition).toBe('Unavailable');
+    // Partition statistics are unavailable; the label is translated at render time.
+    expect(list.state.data[0].partition).toBeNull();
     // A broker compatibility controller ID is never used as the KRaft leader.
     expect(list.state.data[0].controller).toBeUndefined();
   });
@@ -148,5 +150,19 @@ describe('node roles across cluster layouts', () => {
   it('ignores the broker-reported controller on a KRaft cluster', () => {
     const [brokers] = renderLayout([1, 2, 3], [100, 101, 102], { zkControllerId: 2 });
     expect(within(brokers).queryByText('Controller')).toBeNull();
+  });
+
+  it('shows a spinner while partition statistics are loading', () => {
+    const [brokers] = renderLayout([0], [0], {
+      data: [{ id: 0, host: 'node0:9092', rack: '', partition: undefined }]
+    });
+    expect(brokers.querySelectorAll('.line-spinner')).toHaveLength(1);
+  });
+
+  it('shows the translated unavailable label when partition statistics fail', () => {
+    const [brokers] = renderLayout([0], [0], {
+      data: [{ id: 0, host: 'node0:9092', rack: '', partition: null }]
+    });
+    expect(within(brokers).getByText('Unavailable')).toBeTruthy();
   });
 });
