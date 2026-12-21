@@ -143,4 +143,24 @@ class SchemaControllerTest extends AbstractTest {
         this.exchange(HttpRequest.DELETE(BASE_URL + "/subjectTopic1-value"));
         this.exchange(HttpRequest.DELETE(BASE_URL + "/subjectTopic2-value"));
     }
+
+    @Test
+    void findSubjectBySchemaIdPrefersTopicNameStrategy() {
+        // A DLT topic usually carries the same value schema, so both subjects share one id.
+        // The registry lists them in hash order, which puts orders-dlt-value first.
+        var dlt = this.retrieve(HttpRequest.POST(BASE_URL, new Schema("orders-dlt-value",
+            SchemaRegistryRepositoryTest.SCHEMA_1_V1, Schema.Config.CompatibilityLevelConfig.FORWARD)), Schema.class);
+        var value = this.retrieve(HttpRequest.POST(BASE_URL, new Schema("orders-value",
+            SchemaRegistryRepositoryTest.SCHEMA_1_V1, Schema.Config.CompatibilityLevelConfig.FORWARD)), Schema.class);
+        assertEquals(dlt.getId(), value.getId());
+
+        var found = this.retrieve(HttpRequest.GET(BASE_URL + "/id/" + value.getId() + "?topic=orders"), Schema.class);
+        assertEquals("orders-value", found.getSubject());
+
+        var foundDlt = this.retrieve(HttpRequest.GET(BASE_URL + "/id/" + value.getId() + "?topic=orders-dlt"), Schema.class);
+        assertEquals("orders-dlt-value", foundDlt.getSubject());
+
+        this.exchange(HttpRequest.DELETE(BASE_URL + "/orders-dlt-value"));
+        this.exchange(HttpRequest.DELETE(BASE_URL + "/orders-value"));
+    }
 }

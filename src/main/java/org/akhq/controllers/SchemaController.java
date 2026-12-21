@@ -185,11 +185,14 @@ public class SchemaController extends AbstractController {
 
         List<Schema> schemas = this.schemaRepository.getSubjectsBySchemaId(cluster, id);
 
-        // No topic, return the first subject that matches
-        // If several subjects match the topic, return the first one
+        // Prefer the TopicNameStrategy subject, so `orders` does not resolve to `orders-dlt-value`
+        // sharing the same schema id. Then the first subject containing the topic, or the first one without a topic.
         return schemas.stream()
-            .filter(s -> topic == null || s.getSubject().contains(topic))
+            .filter(s -> topic != null && (s.getSubject().equals(topic + "-value") || s.getSubject().equals(topic + "-key")))
             .findFirst()
+            .or(() -> schemas.stream()
+                .filter(s -> topic == null || s.getSubject().contains(topic))
+                .findFirst())
             // If there is a topic but no match, return the first one that matches to handle subjects not following TopicNameStrategy
             .orElseGet(() -> schemas.isEmpty() ? null : schemas.get(0));
     }
