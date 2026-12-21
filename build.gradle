@@ -118,7 +118,7 @@ dependencies {
     implementation("io.micronaut.cache:micronaut-cache-core")
     implementation("io.micronaut.cache:micronaut-cache-caffeine")
     constraints {
-        implementation("tools.jackson.core:jackson-databind:3.3.0") {
+        implementation("tools.jackson.core:jackson-databind:3.3.1") {
             because("micronaut-mcp-server-java-sdk 2.1.0 uses the vulnerable 3.2.3")
         }
     }
@@ -134,7 +134,7 @@ dependencies {
     implementation("org.apache.kafka:kafka-coordinator-common:" + kafkaVersion)
 
     // Prefer relocated LZ4 provider explicitly
-    implementation("at.yawk.lz4:lz4-java:1.15.0")
+    implementation("at.yawk.lz4:lz4-java:1.16.0")
 
     implementation("io.confluent.ksql:ksqldb-api-client:${confluentVersion}")
     implementation("io.confluent:kafka-schema-registry-client:${confluentVersion}")
@@ -164,11 +164,11 @@ dependencies {
     implementation("org.apache.avro:avro:1.12.2")
 
     // jackson-module-scala
-    implementation("com.fasterxml.jackson.module:jackson-module-scala_2.13:2.23.0")
+    implementation("com.fasterxml.jackson.module:jackson-module-scala_2.13:2.23.1")
 
     // protobuf
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
-    implementation("com.google.protobuf:protobuf-java-util:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
+    implementation("com.google.protobuf:protobuf-java-util:4.37.0")
 
     //cenk is testing
     implementation("io.micronaut:micronaut-http-client")
@@ -176,7 +176,7 @@ dependencies {
     implementation("io.micronaut:micronaut-runtime")
     implementation("jakarta.inject:jakarta.inject-api")
     implementation("org.reactivestreams:reactive-streams")
-    implementation("io.projectreactor:reactor-core:3.9.0")
+    implementation("io.projectreactor:reactor-core:3.9.1")
 
     // Password hashing
     implementation("org.mindrot:jbcrypt:0.4")
@@ -188,7 +188,7 @@ dependencies {
     implementation project(":client")
 
     //AWS MSK IAM Auth
-    implementation("software.amazon.msk:aws-msk-iam-auth:2.4.0")
+    implementation("software.amazon.msk:aws-msk-iam-auth:2.4.1")
 
     // AWS Glue serde
     implementation ("software.amazon.glue:schema-registry-serde:2.0.2")
