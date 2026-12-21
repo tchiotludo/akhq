@@ -10,6 +10,7 @@ import {
   uriTopicsPartitions,
   uriTopicsProduce,
   uriAllSchema,
+  uriSchemaId,
   uriTopicsName
 } from '../../../utils/endpoints';
 import DatePicker from '../../../components/DatePicker';
@@ -152,6 +153,30 @@ class TopicProduce extends Form {
       formData: newFormData,
       nHeaders: nHeaders
     });
+
+    // The copied record's schema ids win over the <topic>-key/-value default,
+    // so subjects from RecordNameStrategy/TopicRecordNameStrategy are preselected too.
+    const { roles } = this.state;
+    if (roles.SCHEMA && roles.SCHEMA.includes('READ')) {
+      await this.selectSchemaById(keySchema, 'selectedKeySchema');
+      await this.selectSchemaById(valueSchema, 'selectedValueSchema');
+    }
+  }
+
+  async selectSchemaById(schemaId, stateKey) {
+    if (schemaId === undefined || schemaId === null) {
+      return;
+    }
+
+    const { clusterId, topicId } = this.props.params;
+    try {
+      const response = await this.getApi(uriSchemaId(clusterId, schemaId, topicId));
+      if (response.data && response.data.subject) {
+        this.setState({ [stateKey]: response.data.subject });
+      }
+    } catch (e) {
+      console.error(`Unable to resolve schema id ${schemaId}`, e);
+    }
   }
 
   doSubmit() {
@@ -611,4 +636,5 @@ class TopicProduce extends Form {
   }
 }
 
+export { TopicProduce };
 export default withRouter(TopicProduce);
