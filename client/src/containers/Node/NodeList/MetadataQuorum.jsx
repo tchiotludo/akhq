@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import { NodeRoles } from './NodeRoles';
 
 const statusMessages = {
@@ -9,20 +10,21 @@ const statusMessages = {
   UNAVAILABLE: 'Metadata quorum information could not be loaded. Reload the page to try again.'
 };
 
-const valueOrUnknown = value => value ?? 'Unknown';
-
 const isTimestamp = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 // Relative to the AKHQ fetch time, so the browser clock does not matter.
 const caughtUpAgo = (timestamp, fetchedAt) => {
-  if (!isTimestamp(timestamp) || !isTimestamp(fetchedAt)) return 'Unknown';
+  if (!isTimestamp(timestamp) || !isTimestamp(fetchedAt)) return { key: 'Unknown' };
   const seconds = Math.max(0, Math.round((fetchedAt - timestamp) / 1000));
-  if (seconds < 60) return `${seconds} s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  return `${Math.floor(seconds / 3600)} h ago`;
+  if (seconds < 60) return { key: '{{seconds}} s ago', values: { seconds } };
+  if (seconds < 3600) {
+    return { key: '{{minutes}} min ago', values: { minutes: Math.floor(seconds / 60) } };
+  }
+  return { key: '{{hours}} h ago', values: { hours: Math.floor(seconds / 3600) } };
 };
 
 export default function MetadataQuorum({ quorum, loading, brokerIds }) {
+  const { t } = useTranslation();
   // A hidden or inconsistent leader must not make every visible voter look inactive.
   const activeController =
     quorum?.status === 'AVAILABLE'
@@ -30,12 +32,12 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
       : null;
   const voters = quorum?.voters ?? [];
   return (
-    <section className="mt-4" aria-label="KRaft controllers">
-      <h2>KRaft controllers</h2>
+    <section className="mt-4" aria-label={t('KRaft controllers')}>
+      <h2>{t('KRaft controllers')}</h2>
       {loading ? (
-        <p role="status">Loading metadata quorum…</p>
+        <p role="status">{t('Loading metadata quorum…')}</p>
       ) : quorum?.status !== 'AVAILABLE' ? (
-        <p role="status">{statusMessages[quorum?.status] || statusMessages.UNAVAILABLE}</p>
+        <p role="status">{t(statusMessages[quorum?.status] || statusMessages.UNAVAILABLE)}</p>
       ) : (
         <>
           <div className="table-responsive">
@@ -51,38 +53,43 @@ export default function MetadataQuorum({ quorum, loading, brokerIds }) {
                     'Last caught up'
                   ].map(label => (
                     <th key={label} scope="col">
-                      {label}
+                      {t(label)}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {voters.map(voter => (
-                  <tr key={voter.id}>
-                    <td>{voter.id}</td>
-                    <td>
-                      <NodeRoles broker={brokerIds?.has(voter.id)} controller={true} />
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${activeController?.id === voter.id ? 'text-bg-primary' : 'text-bg-secondary'}`}
-                      >
-                        {!activeController
-                          ? 'Unknown'
-                          : activeController.id === voter.id
-                            ? 'Active'
-                            : 'Not active'}
-                      </span>
-                    </td>
-                    <td>{voter.endpoints.length ? voter.endpoints.join(', ') : 'Not reported'}</td>
-                    <td>{valueOrUnknown(voter.lag)}</td>
-                    <td>{caughtUpAgo(voter.lastCaughtUpTimestamp, quorum.fetchedAt)}</td>
-                  </tr>
-                ))}
+                {voters.map(voter => {
+                  const caughtUp = caughtUpAgo(voter.lastCaughtUpTimestamp, quorum.fetchedAt);
+                  return (
+                    <tr key={voter.id}>
+                      <td>{voter.id}</td>
+                      <td>
+                        <NodeRoles broker={brokerIds?.has(voter.id)} controller={true} />
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${activeController?.id === voter.id ? 'text-bg-primary' : 'text-bg-secondary'}`}
+                        >
+                          {!activeController
+                            ? t('Unknown')
+                            : activeController.id === voter.id
+                              ? t('Active')
+                              : t('Not active')}
+                        </span>
+                      </td>
+                      <td>
+                        {voter.endpoints.length ? voter.endpoints.join(', ') : t('Not reported')}
+                      </td>
+                      <td>{voter.lag ?? t('Unknown')}</td>
+                      <td>{t(caughtUp.key, caughtUp.values)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-          {voters.length === 0 && <p>No controller voters are visible to this user.</p>}
+          {voters.length === 0 && <p>{t('No controller voters are visible to this user.')}</p>}
         </>
       )}
     </section>

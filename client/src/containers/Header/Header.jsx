@@ -11,6 +11,8 @@ import Root from '../../components/Root';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faRightFromBracket, faSignIn, faSun, faMoon } from '@fortawesome/free-solid-svg-icons';
 import { ThemeContext } from '../../context/ThemeContext';
+import { withTranslation } from 'react-i18next';
+import LanguageSwitcher from '../../i18n/LanguageSwitcher';
 
 class Header extends Root {
   state = {
@@ -45,7 +47,7 @@ class Header extends Root {
       sessionStorage.setItem('roles', organizeRoles(currentUserData.roles));
       localStorage.removeItem('jwtToken');
       this.setState({ login: currentUserData.logged }, () => {
-        toast.success('Logged out successfully');
+        toast.success(this.props.t('Logged out successfully'));
         this.props.router.navigate({ pathname: '/ui/login' }, { replace: true });
       });
     });
@@ -53,11 +55,12 @@ class Header extends Root {
 
   _renderLogin() {
     const { login, username, auths } = this.state;
+    const { t } = this.props;
     if (auths && auths.loginEnabled) {
       return login === 'false' || !login ? (
         <Link to="/ui/login">
           <button className="btn btn-primary">
-            <FontAwesomeIcon icon={faSignIn} aria-hidden={true} /> Login
+            <FontAwesomeIcon icon={faSignIn} aria-hidden={true} /> {t('Login')}
           </button>
         </Link>
       ) : (
@@ -68,7 +71,8 @@ class Header extends Root {
               this.logout();
             }}
           >
-            <FontAwesomeIcon icon={faRightFromBracket} aria-hidden={true} /> {username} (Logout)
+            <FontAwesomeIcon icon={faRightFromBracket} aria-hidden={true} />{' '}
+            {t('{{username}} (Logout)', { username })}
           </button>
         </Link>
       );
@@ -84,7 +88,7 @@ class Header extends Root {
   }
 
   render() {
-    const { title, children } = this.props;
+    const { title, children, t } = this.props;
     return (
       <React.Fragment>
         <div
@@ -94,6 +98,7 @@ class Header extends Root {
           {' '}
           <h1>{title}</h1>{' '}
           <div>
+            <LanguageSwitcher />
             <ThemeContext.Consumer>
               {({ resolvedTheme, theme, setTheme }) => {
                 const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
@@ -101,8 +106,11 @@ class Header extends Root {
                   <button
                     type="button"
                     className="btn btn-secondary me-2"
-                    title={`Current theme: ${theme}. Switch to ${nextTheme} mode`}
-                    aria-label="Toggle theme"
+                    title={t('Current theme: {{theme}}. Switch to {{nextTheme}} mode', {
+                      theme,
+                      nextTheme
+                    })}
+                    aria-label={t('Toggle theme')}
                     onClick={() => setTheme(nextTheme)}
                   >
                     <FontAwesomeIcon icon={resolvedTheme === 'dark' ? faSun : faMoon} />
@@ -119,4 +127,4 @@ class Header extends Root {
   }
 }
 
-export default withRouter(Header);
+export default withRouter(withTranslation()(Header));
