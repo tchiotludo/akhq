@@ -230,7 +230,8 @@ class KafkaAuditModuleTest extends AbstractTest {
             Optional.empty(),
             Optional.empty(),
             false,
-            Optional.empty()
+            Optional.empty(),
+            RecordRepository.SchemaIdLocation.PAYLOAD
         );
 
         var produceEvent = (RecordAuditEvent) searchAuditEvent(AuditEvent.ActionType.RECORD_PRODUCE, generatedString);
@@ -277,7 +278,8 @@ class KafkaAuditModuleTest extends AbstractTest {
             Optional.empty(),
             Optional.empty(),
             true,
-            Optional.of("=")
+            Optional.of("="),
+            RecordRepository.SchemaIdLocation.PAYLOAD
         );
 
         var multiProduceEvent = (RecordAuditEvent) searchAuditEvent(AuditEvent.ActionType.RECORD_PRODUCE, multiTopic);

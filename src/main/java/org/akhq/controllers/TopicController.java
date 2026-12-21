@@ -37,6 +37,7 @@ import org.akhq.utils.ResultNextList;
 import org.akhq.utils.ResultPagedList;
 import org.akhq.utils.TopicDataResultNextList;
 import tools.jackson.core.JacksonException;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.resource.ResourceType;
 import org.codehaus.httpcache4j.uri.URIBuilder;
 import org.reactivestreams.Publisher;
@@ -180,7 +181,8 @@ public class TopicController extends AbstractController {
         Optional<String> keySchema,
         Optional<String> valueSchema,
         Boolean multiMessage,
-        Optional<String> keyValueSeparator
+        Optional<String> keyValueSeparator,
+        Optional<RecordRepository.SchemaIdLocation> schemaIdLocation
     ) throws ExecutionException, InterruptedException, RestClientException, IOException {
         checkIfClusterAndResourceAllowed(cluster, topicName);
 
@@ -197,13 +199,14 @@ public class TopicController extends AbstractController {
                 keySchema,
                 valueSchema,
                 multiMessage,
-                keyValueSeparator).stream()
-                    .map(recordMetadata -> new Record(recordMetadata,
+                keyValueSeparator,
+                schemaIdLocation.orElse(RecordRepository.SchemaIdLocation.PAYLOAD)).stream()
+                    .map(result -> new Record(result.metadata(),
                             schemaRegistryRepository.getSchemaRegistryType(cluster),
                             key.map(String::getBytes).orElse(null),
                             value.map(String::getBytes).orElse(null),
-                            headers,
-                            targetTopic, null))
+                            result.headers(),
+                            targetTopic))
                     .collect(Collectors.toList());
     }
 
@@ -385,9 +388,8 @@ public class TopicController extends AbstractController {
             schemaRegistryRepository.getSchemaRegistryType(cluster),
             Base64.getDecoder().decode(key),
             null,
-            new ArrayList<>(),
-            topicRepository.findByName(cluster, topicName),
-            null
+            new RecordHeaders(),
+            topicRepository.findByName(cluster, topicName)
         );
     }
 

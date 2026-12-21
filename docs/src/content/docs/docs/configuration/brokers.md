@@ -26,6 +26,14 @@ title: "Cluster configuration"
     * `basic-auth-username`: ksqlDB basic auth username
     * `basic-auth-password`: ksqlDB basic auth password
 
+## Confluent schema IDs in Kafka headers
+
+AKHQ reads Avro, JSON Schema, and Protobuf records with a numeric schema ID in the payload prefix or a schema GUID in a Kafka header. It checks the key and value independently. A valid `__key_schema_id` or `__value_schema_id` header takes precedence over the corresponding prefix. The topic data view shows these headers as GUIDs.
+
+On the **Produce** screen, select a key or value schema to see **Schema ID location**. The default is **Payload prefix**. Choose **Kafka headers** only when all consumers support Confluent schema GUIDs. This choice applies to both selected schemas. Changing how a key is serialized changes its bytes and can affect partitioning and log compaction.
+
+For `POST /api/{cluster}/topic/{topicName}/data`, set `schemaIdLocation` to `HEADER` to use GUIDs. Omitting it or setting it to `PAYLOAD` keeps the prefix. AKHQ generates the binary headers from the selected schemas.
+
 ## Basic cluster with plain auth
 
 ```yaml
