@@ -31,7 +31,7 @@ public class ConnectPlugin {
             this.definitions = Stream.concat(
                     validation.getConfigs()
                         .stream()
-                        .map(config -> new Definition(config.getDefinition())),
+                        .map(ConnectPlugin::toDefinition),
                     registryDefinition()
                 )
                 .sorted(
@@ -41,6 +41,18 @@ public class ConnectPlugin {
                 )
                 .collect(Collectors.toList());
         }
+    }
+
+    // Connect returns "definition": null for properties outside the plugin's ConfigDef, such as consumer.override.*
+    private static Definition toDefinition(ConnectorPluginValidation.Config config) {
+        if (config.getDefinition() != null) {
+            return new Definition(config.getDefinition());
+        }
+
+        return Definition.builder()
+            .name(config.getValue().getName())
+            .group("Others")
+            .build();
     }
 
     public Stream<Definition> registryDefinition() {
