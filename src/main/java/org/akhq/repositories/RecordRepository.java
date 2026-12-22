@@ -50,6 +50,7 @@ import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -573,7 +574,7 @@ public class RecordRepository extends AbstractRepository {
 
     private KeyValue<String, String> splitKeyValue(String keyValueStr, String keyValueSeparator) {
         String[] keyValue = null;
-        keyValue = keyValueStr.split(keyValueSeparator, 2);
+        keyValue = keyValueStr.split(Pattern.quote(keyValueSeparator), 2);
         return new KeyValue<>(keyValue[0].trim(),keyValue[1]);
     }
 
