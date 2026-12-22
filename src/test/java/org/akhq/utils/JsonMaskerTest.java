@@ -148,4 +148,22 @@ interface JsonMaskerTest {
             maskedRecord.getValue()
         );
     }
+
+    @Test
+    default void ifRecordIsAnArrayAtTheRootShouldMaskEachElement() {
+        Record record = sampleRecord(
+            "users",
+            "some-key",
+            """
+            [{"specialId":123,"name":"John Smith"},{"specialId":456,"name":"Jane Doe"}]"""
+        );
+
+        Record maskedRecord = getMasker().maskRecord(record);
+
+        assertEquals(
+            """
+            [{"specialId":123,"name":"xxxx"},{"specialId":456,"name":"xxxx"}]""",
+            maskedRecord.getValue()
+        );
+    }
 }

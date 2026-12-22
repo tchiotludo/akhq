@@ -72,7 +72,8 @@ public class JsonMaskByDefaultMasker extends JsonMasker {
     }
 
     private void maskJsonArray(JsonArray array, String path, List<String> keysToUnmask) {
-        boolean shouldMask = !keysToUnmask.contains(path.substring(0, path.length() - 1));
+        // The path is empty when the array is the root of the record
+        boolean shouldMask = path.isEmpty() || !keysToUnmask.contains(path.substring(0, path.length() - 1));
 
         for (int i = 0; i < array.size(); i++) {
             JsonElement arrayElement = array.get(i);
