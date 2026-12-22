@@ -165,4 +165,20 @@ class JsonMaskByDefaultMaskerTest implements JsonMaskerTest {
             maskedRecord.getValue()
         );
     }
+
+    @Test
+    public void primitivesOfAnArrayAtTheRootShouldBeMasked() {
+        Record record = sampleRecord(
+            "users",
+            "some-key",
+            "[\"secret\",1,[true],{\"specialId\":123}]"
+        );
+
+        Record maskedRecord = getMasker().maskRecord(record);
+
+        assertEquals(
+            "[\"xxxx\",\"xxxx\",[\"xxxx\"],{\"specialId\":123}]",
+            maskedRecord.getValue()
+        );
+    }
 }
