@@ -571,13 +571,9 @@ abstract public class AbstractKafkaWrapper {
                             .describeAcls(filter)
                             .values()
                             .get();
-                    } catch (ApiException e) {
+                    } catch (ExecutionException e) {
                         if (e.getCause() instanceof SecurityDisabledException || e.getCause() instanceof ClusterAuthorizationException || e.getCause() instanceof TopicAuthorizationException) {
                             return Collections.emptyList();
-                        }
-
-                        if (e.getCause() instanceof ApiException) {
-                            throw (ApiException) e.getCause();
                         }
 
                         throw e;
