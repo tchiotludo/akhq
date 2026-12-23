@@ -112,30 +112,28 @@ class TopicList extends Root {
     const { clusterId } = this.props.params;
     const query = new URLSearchParams(this.props.location.search);
     const { searchData, keepSearch } = this.state;
-    let { pageNumber } = this.state;
     let { currentPageSize } = this.state;
     const uiOptions = await getClusterUIOptions(clusterId);
 
     let searchDataTmp;
-    let keepSearchTmp = keepSearch;
     const topicListSearch = localStorage.getItem('topicListSearch');
-    if (topicListSearch) {
+    if (topicListSearch && !query.has('search')) {
       searchDataTmp = JSON.parse(topicListSearch);
-      keepSearchTmp = true;
     } else {
       searchDataTmp = {
-        search: query.get('search') ? query.get('search') : searchData.search,
+        search: query.get('search') ?? searchData.search,
         topicListView: query.get('topicListView')
           ? query.get('topicListView')
           : uiOptions && uiOptions.topic && uiOptions.topic.defaultView
             ? uiOptions.topic.defaultView
             : searchData.topicListView
       };
-      pageNumber = query.get('page') ? parseInt(query.get('page')) : parseInt(pageNumber);
-      currentPageSize = query.get('uiPageSize')
-        ? parseInt(query.get('uiPageSize'))
-        : parseInt(currentPageSize);
     }
+    const keepSearchTmp = topicListSearch ? true : keepSearch;
+    const pageNumber = query.get('page') ? parseInt(query.get('page')) : 1;
+    currentPageSize = query.get('uiPageSize')
+      ? parseInt(query.get('uiPageSize'))
+      : parseInt(currentPageSize);
 
     this.setState(
       {

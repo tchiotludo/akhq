@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopicList } from './TopicList';
+import { setUIOptions } from '../../../utils/localstorage';
 
 const createTopicList = (pageNumber, locationSearch = '') => {
   const topicList = new TopicList({
@@ -144,5 +145,63 @@ describe('TopicList search submission', () => {
 
     expect(topicList.props.router.navigate).toHaveBeenCalledOnce();
     expect(topicList.getTopics).not.toHaveBeenCalled();
+  });
+});
+
+describe('TopicList url', () => {
+  const keptSearch = { search: 'abc', topicListView: 'HIDE_INTERNAL' };
+
+  // State of the list after it was on the given page with a search, once the url has changed
+  const loadFrom = async (pageNumber, locationSearch) => {
+    const topicList = createTopicList(pageNumber, locationSearch);
+    topicList.state.searchData = { search: 'abc', topicListView: 'HIDE_INTERNAL' };
+
+    await topicList._initializeVars();
+
+    const { searchData, currentPageSize, keepSearch } = topicList.state;
+    return { ...searchData, page: topicList.state.pageNumber, size: currentPageSize, keepSearch };
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    setUIOptions('cluster-a', {});
+  });
+
+  it('changes the page and the page size when the search is kept', async () => {
+    localStorage.setItem('topicListSearch', JSON.stringify(keptSearch));
+
+    expect(
+      await loadFrom(1, '?search=abc&topicListView=HIDE_INTERNAL&page=2&uiPageSize=10')
+    ).toEqual({ ...keptSearch, page: 2, size: 10, keepSearch: true });
+  });
+
+  it('restores the kept search when the url has none', async () => {
+    localStorage.setItem('topicListSearch', JSON.stringify({ ...keptSearch, search: 'kept' }));
+
+    expect(await loadFrom(1, '')).toEqual({
+      ...keptSearch,
+      search: 'kept',
+      page: 1,
+      size: 25,
+      keepSearch: true
+    });
+  });
+
+  it.each([false, true])('goes back to a page without search (kept: %s)', async kept => {
+    if (kept) {
+      localStorage.setItem('topicListSearch', JSON.stringify(keptSearch));
+    }
+
+    expect(await loadFrom(1, '?search=&topicListView=HIDE_INTERNAL&page=3&uiPageSize=25')).toEqual({
+      ...keptSearch,
+      search: '',
+      page: 3,
+      size: 25,
+      keepSearch: kept
+    });
+  });
+
+  it('starts on page one when the url has no page', async () => {
+    expect((await loadFrom(3, '')).page).toBe(1);
   });
 });
