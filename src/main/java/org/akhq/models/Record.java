@@ -209,7 +209,16 @@ public class Record {
 
                 Object toType = null;
                 if (this.awsGlueKafkaDeserializer != null) {
-                    return this.awsGlueKafkaDeserializer.deserialize(this.topic.getName(), payload).toString();
+                    toType = this.awsGlueKafkaDeserializer.deserialize(this.topic.getName(), payload);
+                    if (toType instanceof GenericRecord) {
+                        try {
+                            return avroToJsonSerializer.toJson((GenericRecord) toType);
+                        } catch (RuntimeException exception) {
+                            // Logical type that can't be converted: keep showing the raw values
+                            this.exceptions.add(exception.getMessage());
+                        }
+                    }
+                    return toType.toString();
                 }
                 if (client != null) {
                     ParsedSchema schema = client.getSchemaById(Integer.parseInt(schemaId));
