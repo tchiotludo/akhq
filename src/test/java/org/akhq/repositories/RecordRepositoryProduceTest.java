@@ -5,6 +5,7 @@ import org.akhq.modules.KafkaModule;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,5 +62,15 @@ class RecordRepositoryProduceTest {
             List.of("key1 -> {\"id\":1}", "key2 -> a" + separator + "b"),
             produced.getAllValues().stream().map(r -> new String(r.key()) + " -> " + new String(r.value())).toList()
         );
+    }
+
+    @Test
+    void multiMessageSeparatorCanBeATab() throws Exception {
+        repository.produce("test", "topic", Optional.of("key1\t{\"id\":1}"), List.of(), Optional.empty(), Optional.empty(),
+            Optional.empty(), Optional.empty(), Optional.empty(), true, Optional.of("\\t"));
+
+        verify(producer).send(produced.capture());
+        assertEquals("key1", new String(produced.getValue().key()));
+        assertEquals("{\"id\":1}", new String(produced.getValue().value()));
     }
 }
