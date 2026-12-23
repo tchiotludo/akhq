@@ -74,7 +74,7 @@ export class Sidebar extends Component {
     }
   }
 
-  handleGetClusters(clusters, callback = () => {}) {
+  getUrlClusterId() {
     const match = matchPath(
       {
         path: '/ui/:clusterId/',
@@ -84,7 +84,22 @@ export class Sidebar extends Component {
       this.props.location.pathname
     );
 
-    const clusterId = match ? match.params.clusterId || '' : '';
+    return match ? match.params.clusterId || '' : '';
+  }
+
+  // The home redirect only sets the cluster in the url once the sidebar is mounted.
+  isOtherClusterOpened(prevProps) {
+    const { allClusters, selectedCluster } = this.state;
+    const clusterId = this.getUrlClusterId();
+    return (
+      this.props.location.pathname !== prevProps.location.pathname &&
+      clusterId !== selectedCluster &&
+      allClusters.some(cluster => cluster.id === clusterId)
+    );
+  }
+
+  handleGetClusters(clusters, callback = () => {}) {
+    const clusterId = this.getUrlClusterId();
     const allClusters = clusters || [];
     const cluster = allClusters.find(cluster => cluster.id === clusterId);
     this.setState(
@@ -104,7 +119,7 @@ export class Sidebar extends Component {
       this.flyoutAnchor = null;
       this.setState({ flyoutPosition: null });
     }
-    if (this.props.clusters !== prevProps.clusters) {
+    if (this.props.clusters !== prevProps.clusters || this.isOtherClusterOpened(prevProps)) {
       this.handleGetClusters(this.props.clusters || [], selectedCluster => {
         this.handleRegistryAndConnectsAndKsqlDBs(selectedCluster);
       });
