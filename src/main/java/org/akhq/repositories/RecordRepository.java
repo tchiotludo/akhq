@@ -574,7 +574,8 @@ public class RecordRepository extends AbstractRepository {
 
     private KeyValue<String, String> splitKeyValue(String keyValueStr, String keyValueSeparator) {
         String[] keyValue = null;
-        keyValue = keyValueStr.split(Pattern.quote(keyValueSeparator), 2);
+        // A tab can't be typed in the separator field, so \t stands for it
+        keyValue = keyValueStr.split(Pattern.quote(keyValueSeparator.replace("\\t", "\t")), 2);
         return new KeyValue<>(keyValue[0].trim(),keyValue[1]);
     }
 
