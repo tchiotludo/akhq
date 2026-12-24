@@ -11,6 +11,7 @@ import org.akhq.configs.security.Role;
 import org.akhq.middlewares.SchemaComparator;
 import org.akhq.models.Schema;
 import org.akhq.models.TopicSchema;
+import org.akhq.repositories.AbstractRepository;
 import org.akhq.repositories.SchemaRegistryRepository;
 import org.akhq.security.annotation.AKHQSecured;
 import org.akhq.utils.Pagination;
@@ -53,7 +54,9 @@ public class SchemaController extends AbstractController {
     @Operation(tags = {"schema registry"}, summary = "List all schemas")
     public List<String> listAll(
         String cluster) throws RestClientException, IOException {
-        return this.schemaRepository.all(cluster, Optional.empty(), List.of());
+        checkIfClusterAllowed(cluster);
+
+        return this.schemaRepository.all(cluster, Optional.empty(), buildUserBasedResourceFilters(cluster));
     }
 
 
@@ -87,7 +90,7 @@ public class SchemaController extends AbstractController {
     ) throws IOException, RestClientException {
         checkIfClusterAndResourceAllowed(cluster, topic);
 
-        List<Schema> schemas = this.schemaRepository.listAll(cluster, Optional.empty(), List.of());
+        List<Schema> schemas = this.schemaRepository.listAll(cluster, Optional.empty(), buildUserBasedResourceFilters(cluster));
 
         return new TopicSchema(
             schemas.stream()
@@ -106,7 +109,7 @@ public class SchemaController extends AbstractController {
         String cluster,
         @Body Schema schema
     ) throws Throwable {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, schema.getSubject());
 
         if (this.schemaRepository.exist(cluster, schema.getSubject())) {
             throw new IllegalArgumentException("Subject '" + schema.getSubject() + "' already exists");
@@ -180,10 +183,12 @@ public class SchemaController extends AbstractController {
         Integer id,
         @Nullable @QueryValue String topic
     ) throws IOException, RestClientException {
-        // TODO Do the check on the subject name too
         checkIfClusterAllowed(cluster);
 
-        List<Schema> schemas = this.schemaRepository.getSubjectsBySchemaId(cluster, id);
+        List<String> filters = buildUserBasedResourceFilters(cluster);
+        List<Schema> schemas = this.schemaRepository.getSubjectsBySchemaId(cluster, id).stream()
+            .filter(s -> AbstractRepository.isMatchRegex(filters, s.getSubject()))
+            .collect(Collectors.toList());
 
         // No topic, return the first subject that matches
         // If several subjects match the topic, return the first one
