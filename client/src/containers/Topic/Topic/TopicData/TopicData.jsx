@@ -787,16 +787,11 @@ class TopicData extends Root {
   }
 
   _applyOffsets = () => {
-    const { offsets } = this.state;
-    let offsetsSearch = '';
-    for (let i = 0; i < Object.keys(offsets).length; i++) {
-      if (Object.values(offsets)[i] !== '') {
-        if (offsetsSearch !== '') {
-          offsetsSearch += '_';
-        }
-        offsetsSearch += `${i}-${Object.values(offsets)[i]}`;
-      }
-    }
+    // The keys (`partition<id>`) are not always in partition order: the ones read from the url come first
+    const offsetsSearch = Object.entries(this.state.offsets)
+      .filter(([, offset]) => offset !== '')
+      .map(([name, offset]) => `${name.replace('partition', '')}-${offset}`)
+      .join('_');
     this.setState({ offsetsSearch }, () => {
       this._navigateWithCurrentFilters(false);
     });
