@@ -1,5 +1,6 @@
 package org.akhq.controllers;
 
+import io.micronaut.context.annotation.Property;
 import io.micronaut.http.HttpRequest;
 import org.akhq.AbstractTest;
 import org.akhq.KafkaTestCluster;
@@ -11,8 +12,10 @@ import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AkhqControllerTest extends AbstractTest {
     @Test
@@ -41,6 +44,7 @@ class AkhqControllerTest extends AbstractTest {
 
         assertTrue(result.isLoginEnabled());
         assertTrue(result.isFormEnabled());
+        assertNotNull(result.getVersion());
     }
 
     @Test
@@ -68,5 +72,18 @@ class AkhqControllerTest extends AbstractTest {
             containsInAnyOrder(".*", "user.*", "public.*"));
         assertThat(result.getRoles().stream().map(AkhqController.AuthUser.AuthPermissions::getClusters).flatMap(Collection::stream).collect(Collectors.toList()),
             containsInAnyOrder(".*", ".*", "pub.*"));
+    }
+
+    @Property(name = "akhq.security.expose-version", value = "false")
+    static class HiddenVersionTest extends AbstractTest {
+        @Test
+        void authWithoutVersion() {
+            // Anonymous call, the raw body is checked to ensure that the field is omitted
+            String body = client.toBlocking().retrieve(HttpRequest.GET("/api/auths"));
+
+            assertFalse(body.contains("\"version\""));
+            assertTrue(body.contains("\"loginEnabled\":true"));
+            assertTrue(body.contains("\"formEnabled\":true"));
+        }
     }
 }

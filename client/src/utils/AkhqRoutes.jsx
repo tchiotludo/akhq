@@ -35,7 +35,7 @@ import KsqlDBStatement from '../containers/KsqlDB/KsqlDBStatement';
 import KsqlDBQuery from '../containers/KsqlDB/KsqlDBQuery';
 import { withRouter } from './withRouter';
 
-class AkhqRoutes extends Root {
+export class AkhqRoutes extends Root {
   state = {
     clusters: [],
     clusterId: '',
@@ -83,7 +83,12 @@ class AkhqRoutes extends Root {
   _setAuths(response) {
     if (response.status === 200) {
       sessionStorage.setItem('auths', JSON.stringify(response.data));
-      sessionStorage.setItem('version', response.data.version);
+      // The version is absent when `akhq.security.expose-version` is false
+      if (response.data.version) {
+        sessionStorage.setItem('version', response.data.version);
+      } else {
+        sessionStorage.removeItem('version');
+      }
     }
   }
 

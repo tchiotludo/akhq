@@ -47,6 +47,8 @@ configuration: {}
   #     access-log:
   #       enabled: false
   #       name: org.akhq.log.access
+  #   security:
+  #     expose-version: false # hide the AKHQ version from `/api/auths` and from the UI (default: true)
 
 ##... and secret for connection information
 existingSecrets: ""

@@ -7,6 +7,16 @@ https://github.com/tchiotludo/akhq/blob/dev/helm/akhq/values.yaml
 
 Nextone we will present some helm chart value example used in an AWS MSK that maybe could show how to use and define stuff in the helm chart and understand better how to define that. 
 
+## Hide the AKHQ version
+
+The content of `configuration` is passed as is to AKHQ, so the version can be hidden from `/api/auths` and from the UI with:
+
+```yaml
+configuration:
+  akhq:
+    security:
+      expose-version: false
+```
 
 ## Examples
 

@@ -161,7 +161,10 @@ public class AkhqController extends AbstractController {
                 authDefinition.loginEnabled = false;
             }
         }
-        authDefinition.version = versionProvider.getVersion();
+
+        if (securityProperties.isExposeVersion()) {
+            authDefinition.version = versionProvider.getVersion();
+        }
 
         return authDefinition;
     }
