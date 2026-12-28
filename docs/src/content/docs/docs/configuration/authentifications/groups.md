@@ -37,6 +37,14 @@ Here is an example of a `reader` group definition based on the default reader ro
           clusters: [ "public" ]
 ```
 
+`patterns` are matched against the whole name of the resource. For some resources, this name is:
+* `SCHEMA`: the subject, so `orders` alone doesn't match `orders-value`
+* `ACL`: the principal, for example `User:alice`
+* `KSQLDB`: the name of the ksqlDB server in the AKHQ configuration
+
+Some consumer group actions also need `READ` on the `TOPIC` resource for the topics involved: listing the groups of given
+topics, and updating or deleting the offsets of a group on a topic.
+
 ## Roles
 
 Roles are based on Resource and Action association. A role can target one or several Resource and allow one or several Action.

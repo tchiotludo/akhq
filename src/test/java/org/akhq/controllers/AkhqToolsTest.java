@@ -407,6 +407,23 @@ class AkhqToolsTest extends AbstractTest {
     }
 
     @Test
+    void toolsCallTopicConsumerGroupsRequiresReadOnTopic() {
+        // pattern-user has CONSUMER_GROUP READ but TOPIC READ on the random topic only
+        Map<String, Object> allowed = callToolResult("akhq.get_topic_consumer_groups", Map.of(
+            "cluster", KafkaTestCluster.CLUSTER_ID,
+            "topic", KafkaTestCluster.TOPIC_RANDOM
+        ), "pattern-user");
+        assertEquals(false, allowed.get("isError"), String.valueOf(allowed));
+
+        Map<String, Object> denied = callToolResult("akhq.get_topic_consumer_groups", Map.of(
+            "cluster", KafkaTestCluster.CLUSTER_ID,
+            "topic", KafkaTestCluster.TOPIC_COMPACTED
+        ), "pattern-user");
+        assertEquals(true, denied.get("isError"), String.valueOf(denied));
+        assertTrue(flattenContent(denied).contains("Forbidden"), String.valueOf(denied));
+    }
+
+    @Test
     void unsupportedTransportMethodsAreNotAllowed() {
         for (io.micronaut.http.HttpMethod method : java.util.List.of(io.micronaut.http.HttpMethod.GET, io.micronaut.http.HttpMethod.DELETE)) {
             HttpResponse<String> response = exchangeRaw(HttpRequest.create(method, URL));
@@ -465,6 +482,10 @@ class AkhqToolsTest extends AbstractTest {
     }
 
     private Map<String, Object> callToolResult(String name, Map<String, Object> arguments) {
+        return callToolResult(name, arguments, "admin");
+    }
+
+    private Map<String, Object> callToolResult(String name, Map<String, Object> arguments, String username) {
         Map<String, Object> payload = Map.of(
             "jsonrpc", "2.0",
             "id", "call-" + name,
@@ -475,7 +496,9 @@ class AkhqToolsTest extends AbstractTest {
             )
         );
 
-        Map<String, Object> response = this.retrieve(HttpRequest.POST(URL, payload), Map.class);
+        Map<String, Object> response = client.toBlocking().retrieve(
+            HttpRequest.POST(URL, payload).basicAuth(username, "pass"), Map.class
+        );
         assertNull(response.get("error"), String.valueOf(response));
         assertNotNull(response.get("result"), String.valueOf(response));
         return map(response.get("result"));

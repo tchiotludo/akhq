@@ -19,7 +19,6 @@ import org.akhq.utils.ResultPagedList;
 import org.codehaus.httpcache4j.uri.URIBuilder;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -33,12 +32,12 @@ import jakarta.inject.Inject;
 public class SchemaController extends AbstractController {
     private final SchemaRegistryRepository schemaRepository;
 
-    private String decode(String value) {
-        try {
-        return URLDecoder.decode(value, StandardCharsets.UTF_8.toString());
-        } catch (UnsupportedEncodingException ex) {
-            throw new IllegalArgumentException(ex);
-        }
+    /**
+     * Subjects are encoded twice by the clients, as an encoded "/" isn't supported in the path. The authorization must
+     * be checked on the decoded subject.
+     */
+    private static String decode(String subject) {
+        return URLDecoder.decode(subject, StandardCharsets.UTF_8);
     }
 
     @Value("${akhq.pagination.page-size}")
@@ -121,18 +120,19 @@ public class SchemaController extends AbstractController {
     @Get("api/{cluster}/schema/{subject}")
     @Operation(tags = {"schema registry"}, summary = "Retrieve a schema")
     public Schema home(HttpRequest<?> request, String cluster, String subject) throws IOException, RestClientException {
-        checkIfClusterAndResourceAllowed(cluster, subject);
+        final String decodedSubject = decode(subject);
+        checkIfClusterAndResourceAllowed(cluster, decodedSubject);
 
-        return this.schemaRepository.getLatestVersion(cluster, decode(subject));
+        return this.schemaRepository.getLatestVersion(cluster, decodedSubject);
     }
 
     @AKHQSecured(resource = Role.Resource.SCHEMA, action = Role.Action.UPDATE)
     @Post(value = "api/{cluster}/schema/{subject}")
     @Operation(tags = {"schema registry"}, summary = "Update a schema")
     public Schema updateSchema(String cluster, String subject, @Body Schema schema) throws Throwable {
-        checkIfClusterAndResourceAllowed(cluster, subject);
-
         final String decodedSubject = decode(subject);
+        checkIfClusterAndResourceAllowed(cluster, decodedSubject);
+
         if (!this.schemaRepository.exist(cluster, decodedSubject)) {
             throw new IllegalArgumentException("Subject '" + decodedSubject + "' doesn't exist");
         }
@@ -202,18 +202,19 @@ public class SchemaController extends AbstractController {
     @Get("api/{cluster}/schema/{subject}/version")
     @Operation(tags = {"schema registry"}, summary = "List all version for a schema")
     public List<Schema> versions(HttpRequest<?> request, String cluster, String subject) throws IOException, RestClientException {
-        checkIfClusterAndResourceAllowed(cluster, subject);
+        final String decodedSubject = decode(subject);
+        checkIfClusterAndResourceAllowed(cluster, decodedSubject);
 
-        return this.schemaRepository.getAllVersions(cluster, decode(subject));
+        return this.schemaRepository.getAllVersions(cluster, decodedSubject);
     }
 
     @AKHQSecured(resource = Role.Resource.SCHEMA, action = Role.Action.DELETE)
     @Delete("api/{cluster}/schema/{subject}")
     @Operation(tags = {"schema registry"}, summary = "Delete a schema")
     public HttpResponse<?> delete(String cluster, String subject) throws IOException, RestClientException {
-        checkIfClusterAndResourceAllowed(cluster, subject);
-
         final String decodedSubject = decode(subject);
+        checkIfClusterAndResourceAllowed(cluster, decodedSubject);
+
         if (!this.schemaRepository.exist(cluster, decodedSubject)) {
             throw new IllegalArgumentException("Subject '" + decodedSubject + "' doesn't exist");
         }
@@ -231,9 +232,10 @@ public class SchemaController extends AbstractController {
         String subject,
         Integer version
     ) throws IOException, RestClientException {
-        checkIfClusterAndResourceAllowed(cluster, subject);
+        final String decodedSubject = decode(subject);
+        checkIfClusterAndResourceAllowed(cluster, decodedSubject);
 
-        this.schemaRepository.deleteVersion(cluster, decode(subject), version);
+        this.schemaRepository.deleteVersion(cluster, decodedSubject, version);
 
         return HttpResponse.noContent();
     }

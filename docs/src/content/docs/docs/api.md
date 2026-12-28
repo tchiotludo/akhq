@@ -69,7 +69,7 @@ Current tools:
 * `akhq.get_consumer_group_offsets`: committed offset, first/last offset and lag per topic partition of one group, optionally for one `topic`. `maxResults` defaults to 100 and is capped at 500.
 * `akhq.get_consumer_group_members`: active members of one group (`clientId`, `host`, assigned partitions per topic).
 * `akhq.get_consumer_group_lag`: total lag, lag per topic and the most lagging partitions of one group, optionally for one `topic`. `maxResults` defaults to 20 and is capped at 200.
-* `akhq.get_topic_consumer_groups`: consumer groups consuming one topic (`state`, `memberCount`, `lagOnTopic`). `onlyActive` skips empty groups and is much faster on large clusters. `maxResults` defaults to 50 and is capped at 200.
+* `akhq.get_topic_consumer_groups`: consumer groups consuming one topic (`state`, `memberCount`, `lagOnTopic`). Requires `READ` on the topic. `onlyActive` skips empty groups and is much faster on large clusters. `maxResults` defaults to 50 and is capped at 200.
 * `akhq.search_schemas`: list Schema Registry subjects by name, sorted, with `search`/`maxResults` as above.
 * `akhq.get_schema`: definition, type, compatibility level, references and all versions of one subject. `version` defaults to the latest; a definition over 100000 characters is cut and flagged with `schemaTruncated`.
 * `akhq.find_schemas_for_topic`: latest key and value schemas of a topic (`<topic>-key` and `<topic>-value` subjects) plus other visible subjects containing the topic name.

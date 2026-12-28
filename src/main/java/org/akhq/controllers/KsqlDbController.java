@@ -33,6 +33,8 @@ public class KsqlDbController extends AbstractController {
     @Get("/info")
     @Operation(tags = {"ksqlDB"}, summary = "Retrieve server info")
     public KsqlDbServerInfo info(String cluster, String ksqlDbId) {
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
+
         return this.ksqlDbRepository.getServerInfo(cluster, ksqlDbId);
     }
 
@@ -42,7 +44,7 @@ public class KsqlDbController extends AbstractController {
         HttpRequest<?> request, String cluster, String ksqlDbId,  Optional<String> search, Optional<Integer> page)
         throws ExecutionException, InterruptedException
     {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
 
         URIBuilder uri = URIBuilder.fromURI(request.getUri());
         Pagination pagination = new Pagination(pageSize, uri, page.orElse(1));
@@ -56,7 +58,7 @@ public class KsqlDbController extends AbstractController {
         HttpRequest<?> request, String cluster, String ksqlDbId,  Optional<String> search, Optional<Integer> page)
         throws ExecutionException, InterruptedException
     {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
 
         URIBuilder uri = URIBuilder.fromURI(request.getUri());
         Pagination pagination = new Pagination(pageSize, uri, page.orElse(1));
@@ -70,7 +72,7 @@ public class KsqlDbController extends AbstractController {
         HttpRequest<?> request, String cluster, String ksqlDbId,  Optional<String> search, Optional<Integer> page)
         throws ExecutionException, InterruptedException
     {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
 
         URIBuilder uri = URIBuilder.fromURI(request.getUri());
         Pagination pagination = new Pagination(pageSize, uri, page.orElse(1));
@@ -82,7 +84,7 @@ public class KsqlDbController extends AbstractController {
     @Put("/queries/pull")
     @Operation(tags = {"ksqlDB"}, summary = "Execute a query")
     public KsqlDbQueryResult pullQuery(String cluster, String ksqlDbId, String sql, Map<String, String> properties) {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
 
         return this.ksqlDbRepository.executeQuery(cluster, ksqlDbId, sql, properties);
     }
@@ -91,7 +93,7 @@ public class KsqlDbController extends AbstractController {
     @Put("/execute")
     @Operation(tags = {"ksqlDB"}, summary = "Execute a statement")
     public String executeStatement(String cluster, String ksqlDbId, String sql) {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, ksqlDbId);
 
         return this.ksqlDbRepository.executeStatement(cluster, ksqlDbId, sql);
     }

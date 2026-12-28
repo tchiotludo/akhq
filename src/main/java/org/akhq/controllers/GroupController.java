@@ -107,6 +107,8 @@ public class GroupController extends AbstractController {
     public List filterByTopics(String cluster, Optional<List<String>> topics,
                                Optional<TopicRepository.TopicGroupsListView> groupsListView) {
         checkIfClusterAllowed(cluster);
+        topics.orElse(Collections.emptyList()).forEach(topic ->
+            checkIfClusterAndResourceAllowed(cluster, topic, Role.Resource.TOPIC, Role.Action.READ));
 
         return topics.map(topicsName -> {
             if (groupsListView.isPresent()
@@ -183,6 +185,7 @@ public class GroupController extends AbstractController {
     @Operation(tags = {"consumer group"}, summary = "Delete consumer group offsets for the given topic")
     public HttpResponse<?> deleteConsumerGroupOffsets(String cluster, String groupName, String topicName) throws ExecutionException {
         checkIfClusterAndResourceAllowed(cluster, groupName);
+        checkIfClusterAndResourceAllowed(cluster, topicName, Role.Resource.TOPIC, Role.Action.READ);
 
         this.kafkaWrapper.deleteConsumerGroupOffsets(cluster, groupName, topicName);
         return HttpResponse.noContent();
