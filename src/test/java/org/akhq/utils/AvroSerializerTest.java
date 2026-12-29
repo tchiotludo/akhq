@@ -7,6 +7,8 @@ import org.apache.avro.generic.GenericRecord;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -15,6 +17,7 @@ import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -149,6 +152,48 @@ class AvroSerializerTest {
         assertThrows(IllegalArgumentException.class, () -> {
             AvroSerializer.recordSerializer(Map.of("title", "akhq"), SCHEMA);
         });
+    }
+
+    @Test
+    void shouldAcceptRawAndCopiedBytesForNullableFixedFields() {
+        Schema schema = new Schema.Parser().parse("""
+            {"type":"record","name":"Event","fields":[
+                {"name":"id","type":["null",{"type":"fixed","name":"Id","size":2}]}
+            ]}
+            """);
+        byte[] expected = {0, -1};
+        GenericRecord raw = AvroSerializer.recordSerializer(Map.of("id", expected), schema);
+        GenericRecord copied = AvroSerializer.recordSerializer(Map.of("id", "AP8="), schema);
+
+        assertArrayEquals(expected, ((GenericData.Fixed) raw.get("id")).bytes());
+        assertEquals(raw, copied);
+    }
+
+    @Test
+    void shouldKeepUntaggedStringsWhenUnionAlsoAcceptsFixed() {
+        Schema schema = new Schema.Parser().parse("""
+            {"type":"record","name":"Event","fields":[
+                {"name":"id","type":[{"type":"fixed","name":"Id","size":2},"string"]}
+            ]}
+            """);
+        GenericRecord record = AvroSerializer.recordSerializer(Map.of("id", "AP8="), schema);
+
+        assertEquals("AP8=", record.get("id").toString());
+
+        GenericRecord tagged = AvroSerializer.recordSerializer(Map.of("id", Map.of("Id", "AP8=")), schema);
+        assertArrayEquals(new byte[]{0, -1}, ((GenericData.Fixed) tagged.get("id")).bytes());
+    }
+
+    @Test
+    void shouldKeepUntaggedBytesWhenUnionAlsoAcceptsFixed() {
+        Schema schema = new Schema.Parser().parse("""
+            {"type":"record","name":"Event","fields":[
+                {"name":"id","type":[{"type":"fixed","name":"Id","size":2},"bytes"]}
+            ]}
+            """);
+        GenericRecord record = AvroSerializer.recordSerializer(Map.of("id", "AP8="), schema);
+
+        assertEquals(ByteBuffer.wrap("AP8=".getBytes(StandardCharsets.UTF_8)), record.get("id"));
     }
 
     @Nested

@@ -157,7 +157,7 @@ public class AvroSerializer {
                 case ARRAY:
                     return arraySerializer((Collection<?>) value, schema);
                 case FIXED:
-                    return new GenericData.Fixed(schema, (byte[]) value);
+                    return fixedSerializer(value, schema);
                 case STRING:
                     return new Utf8((String) value);
                 case BYTES:
@@ -199,6 +199,20 @@ public class AvroSerializer {
         }
     }
 
+    private static GenericData.Fixed fixedSerializer(Object value, Schema schema) {
+        // AvroToJsonSerializer writes fixed byte arrays as Base64 strings.
+        byte[] bytes = switch (value) {
+            case byte[] raw -> raw;
+            case String encoded -> Base64.getDecoder().decode(encoded);
+            default -> throw new IllegalArgumentException("Expected bytes or Base64 for " + schema.getFullName());
+        };
+        if (bytes.length != schema.getFixedSize()) {
+            throw new IllegalArgumentException("Expected " + schema.getFixedSize() + " bytes for " + schema.getFullName()
+                + " but got " + bytes.length);
+        }
+        return new GenericData.Fixed(schema, bytes);
+    }
+
     private static Object unionSerializer(Object value, Schema schema) {
         if (value instanceof Map && ((Map<?, ?>) value).size() == 1) {
             Map.Entry<?, ?> entry = ((Map<?, ?>) value).entrySet().iterator().next();
@@ -215,6 +229,12 @@ public class AvroSerializer {
             .getTypes()
             .stream()
             .filter(type -> {
+                // Keep existing string and bytes matches for untagged text that happens
+                // to be valid Base64. Explicitly tagged fixed values are handled above.
+                if (value instanceof String && type.getType() == Schema.Type.FIXED && type.getLogicalType() == null
+                    && (schema.getIndexNamed("string") != null || schema.getIndexNamed("bytes") != null)) {
+                    return false;
+                }
                 try {
                     objectSerializer(value, type);
                     return true;
