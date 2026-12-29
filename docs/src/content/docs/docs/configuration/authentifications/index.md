@@ -14,3 +14,19 @@ akhq:
   security:
     default-group: reader
 ```
+
+## Hide the AKHQ version
+
+* `akhq.security.expose-version`: Expose the AKHQ version in the `/api/auths` response and in the UI sidebar (default: `true`).
+
+`/api/auths` is called by the login page, so it is reachable without authentication. To stop disclosing the version, set:
+```yaml
+akhq:
+  security:
+    expose-version: false
+```
+
+It can also be set with the environment variable `AKHQ_SECURITY_EXPOSE_VERSION=false`.
+
+This only reduces the information available to an attacker, it doesn't replace upgrading AKHQ. The monitoring endpoint
+`/info` (port `28081`) is not affected by this option: keep this port private, or disable the endpoint with `endpoints.info.enabled: false`.
