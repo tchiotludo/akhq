@@ -36,15 +36,56 @@ export const isSameLocation = (location, pathname, search) => {
   return location.pathname === pathname && location.search === normalizedSearch;
 };
 
+// Pages the home redirect can open, by order of preference.
+const HOME_PAGES = {
+  TOPIC: 'topic',
+  NODE: 'node',
+  CONSUMER_GROUP: 'group',
+  ACL: 'acls',
+  SCHEMA: 'schema'
+};
+
 export function getHomePath(clusterId, roles) {
-  if (roles && roles.TOPIC && roles.TOPIC.includes('READ')) return `/ui/${clusterId}/topic`;
-  else if (roles && roles.NODE && roles.NODE.includes('READ')) return `/ui/${clusterId}/node`;
-  else if (roles && roles.CONSUMER_GROUP && roles.CONSUMER_GROUP.includes('READ'))
-    return `/ui/${clusterId}/group`;
-  else if (roles && roles.ACL && roles.ACL.includes('READ')) return `/ui/${clusterId}/acls`;
-  else if (roles && roles.SCHEMA && roles.SCHEMA.includes('READ')) return `/ui/${clusterId}/schema`;
+  const resource = Object.keys(HOME_PAGES).find(
+    resource => roles && roles[resource] && roles[resource].includes('READ')
+  );
+  if (resource) return `/ui/${clusterId}/${HOME_PAGES[resource]}`;
   else if (roles && Object.keys(roles).length > 0) return `/ui/${clusterId}/topic`;
   else return '/ui/login';
 }
 
-export default { getSelectedTab, getClusterUIOptions, capitalizeTxt, isSameLocation, getHomePath };
+// Same check as the backend: one of the patterns has to match the whole cluster name.
+const matchesCluster = (role, clusterId) =>
+  (role.clusters || []).some(pattern => {
+    try {
+      return new RegExp(`^(?:${pattern})$`).test(clusterId);
+    } catch (e) {
+      // Java regex without a JavaScript equivalent
+      return false;
+    }
+  });
+
+// Returns the first cluster where the user is allowed to open the page picked by getHomePath.
+// Expects the roles as returned by the API, since organizeRoles drops their clusters.
+export function getHomeCluster(clusters, roles) {
+  const canRead = (role, resource) =>
+    role.resources.includes(resource) && role.actions.includes('READ');
+  const resource = Object.keys(HOME_PAGES).find(resource =>
+    roles.some(role => canRead(role, resource))
+  );
+  const homeRoles = resource ? roles.filter(role => canRead(role, resource)) : roles;
+
+  return (
+    clusters.find(cluster => homeRoles.some(role => matchesCluster(role, cluster.id))) ||
+    clusters[0]
+  );
+}
+
+export default {
+  getSelectedTab,
+  getClusterUIOptions,
+  capitalizeTxt,
+  isSameLocation,
+  getHomePath,
+  getHomeCluster
+};

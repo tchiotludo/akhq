@@ -27,7 +27,7 @@ import AclDetails from '../containers/Acl/AclDetail';
 import Login from '../containers/Login';
 import Settings from '../containers/Settings/Settings';
 import { organizeRoles } from './converters';
-import { getHomePath } from './functions';
+import { getHomeCluster, getHomePath } from './functions';
 import { uriAuths, uriClusters, uriCurrentUser } from './endpoints';
 import Root from '../components/Root';
 import KsqlDBList from '../containers/KsqlDB/KsqlDBList/KsqlDBList';
@@ -40,6 +40,7 @@ class AkhqRoutes extends Root {
     clusters: [],
     clusterId: '',
     user: '',
+    userRoles: [],
     loading: true
   };
   static propTypes = {
@@ -55,7 +56,7 @@ class AkhqRoutes extends Root {
       const clusters = resClusters.data || [];
       this.setState({
         clusters: clusters,
-        clusterId: clusters.length > 0 ? clusters[0].id : '',
+        clusterId: clusters.length > 0 ? getHomeCluster(clusters, this.state.userRoles).id : '',
         loading: false
       });
     } catch (err) {
@@ -107,7 +108,7 @@ class AkhqRoutes extends Root {
         this.setState({ user: 'not_logged' });
       }
     }
-    this.setState({ loading: false });
+    this.setState({ userRoles: currentUserData.roles || [], loading: false });
   }
 
   checkAfterLoginAndHandleRedirect() {
