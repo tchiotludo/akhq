@@ -35,6 +35,7 @@ export const NODE = 'node';
 export const TOPIC = 'topic';
 export const TAIL = 'tail';
 export const GROUP = 'group';
+export const SHARE_GROUP = 'share-group';
 export const ACLS = 'acls';
 export const SCHEMA = 'schema';
 export const CONNECT = 'connect';
@@ -106,6 +107,7 @@ export default {
   TOPIC,
   TAIL,
   GROUP,
+  SHARE_GROUP,
   ACLS,
   SCHEMA,
   CONNECT,

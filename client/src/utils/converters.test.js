@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseISO } from 'date-fns';
-import { formatDateTime, showBytes, showTime } from './converters.js';
+import { calculateShareGroupTopicLag, formatDateTime, showBytes, showTime } from './converters.js';
 
 describe('formatDateTime()', () => {
   let date = parseISO('2021-04-03T00:00:00.000Z');
@@ -76,5 +76,31 @@ describe('showBytes()', () => {
   it('clamps the unit index for very large values', () => {
     expect(showBytes(Number.MAX_VALUE)).not.toContain('undefined');
     expect(showBytes(Math.pow(1024, 9))).toBe('1024 YB');
+  });
+});
+
+describe('calculateShareGroupTopicLag()', () => {
+  it('sums the lag of the partitions of one topic', () => {
+    const offsets = [
+      { topic: 'orders', partition: 0, lag: 5 },
+      { topic: 'orders', partition: 1, lag: 7 },
+      { topic: 'payments', partition: 0, lag: 100 }
+    ];
+
+    expect(calculateShareGroupTopicLag(offsets, 'orders')).toBe(12);
+  });
+
+  it('ignores partitions without lag', () => {
+    const offsets = [
+      { topic: 'orders', partition: 0, lag: 5 },
+      { topic: 'orders', partition: 1 },
+      { topic: 'orders', partition: 2, lag: null }
+    ];
+
+    expect(calculateShareGroupTopicLag(offsets, 'orders')).toBe(5);
+  });
+
+  it('returns null when no partition has lag', () => {
+    expect(calculateShareGroupTopicLag([{ topic: 'orders', partition: 0 }], 'orders')).toBeNull();
   });
 });

@@ -18,6 +18,10 @@ import TopicCopy from '../containers/Topic/TopicCopy';
 import Loading from '../containers/Loading';
 import ConsumerGroupList from '../containers/ConsumerGroup/ConsumerGroupList';
 import ConsumerGroup from '../containers/ConsumerGroup/ConsumerGroupDetail';
+import ShareGroupList from '../containers/ShareGroup/ShareGroupList';
+import ShareGroup from '../containers/ShareGroup/ShareGroupDetail';
+import ShareGroupUpdate from '../containers/ShareGroup/ShareGroupDetail/ShareGroupUpdate';
+import ShareGroupOffsetDelete from '../containers/ShareGroup/ShareGroupDetail/ShareGroupOffsetDelete';
 import Schema from '../containers/Schema/SchemaDetail/Schema';
 import SchemaList from '../containers/Schema/SchemaList/SchemaList';
 import SchemaCreate from '../containers/Schema/SchemaCreate/SchemaCreate';
@@ -226,6 +230,34 @@ class AkhqRoutes extends Root {
                   exact
                   path="/ui/:clusterId/group/:consumerGroupId/:tab?"
                   element={<ConsumerGroup />}
+                />
+              )}
+
+              {roles && roles.CONSUMER_GROUP && roles.CONSUMER_GROUP.includes('READ') && (
+                <Route exact path="/ui/:clusterId/share-group" element={<ShareGroupList />} />
+              )}
+
+              {roles && roles.CONSUMER_GROUP && roles.CONSUMER_GROUP.includes('DELETE_OFFSET') && (
+                <Route
+                  exact
+                  path="/ui/:clusterId/share-group/:shareGroupId/offsetsdelete"
+                  element={<ShareGroupOffsetDelete />}
+                />
+              )}
+
+              {roles && roles.CONSUMER_GROUP && roles.CONSUMER_GROUP.includes('UPDATE_OFFSET') && (
+                <Route
+                  exact
+                  path="/ui/:clusterId/share-group/:shareGroupId/offsets"
+                  element={<ShareGroupUpdate />}
+                />
+              )}
+
+              {roles && roles.CONSUMER_GROUP && roles.CONSUMER_GROUP.includes('READ') && (
+                <Route
+                  exact
+                  path="/ui/:clusterId/share-group/:shareGroupId/:tab?"
+                  element={<ShareGroup />}
                 />
               )}
 

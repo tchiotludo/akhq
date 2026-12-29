@@ -22,7 +22,8 @@ import {
   faLevelDown,
   faList,
   faObjectGroup,
-  faRocket
+  faRocket,
+  faShareNodes
 } from '@fortawesome/free-solid-svg-icons';
 
 export class Sidebar extends Component {
@@ -57,6 +58,7 @@ export class Sidebar extends Component {
       constants.CONNECT,
       constants.KSQLDB,
       constants.GROUP,
+      constants.SHARE_GROUP,
       constants.NODE,
       constants.SCHEMA,
       constants.TAIL,
@@ -304,9 +306,10 @@ export class Sidebar extends Component {
 
   renderMenuItem(icon, tab, label) {
     const { selectedCluster } = this.state;
-    const pathname = window.location.pathname;
+    // Router path is /ui/:clusterId/:tab/..., compared exactly so 'group' does not match 'share-group'
+    const isActive = this.props.location.pathname.split('/')[3] === tab;
     return (
-      <NavItem eventKey={label} className={pathname.includes(tab) ? 'active' : ''}>
+      <NavItem eventKey={label} className={isActive ? 'active' : ''}>
         <NavIcon>
           {' '}
           <span>
@@ -428,6 +431,10 @@ export class Sidebar extends Component {
             roles.CONSUMER_GROUP &&
             roles.CONSUMER_GROUP.includes('READ') &&
             this.renderMenuItem(faObjectGroup, constants.GROUP, 'Consumer Groups')}
+          {roles &&
+            roles.CONSUMER_GROUP &&
+            roles.CONSUMER_GROUP.includes('READ') &&
+            this.renderMenuItem(faShareNodes, constants.SHARE_GROUP, 'Share Groups')}
           {roles &&
             roles.ACL &&
             roles.ACL.includes('READ') &&
