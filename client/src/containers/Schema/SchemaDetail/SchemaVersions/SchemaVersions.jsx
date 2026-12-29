@@ -51,7 +51,7 @@ class SchemaVersions extends Root {
           Do you want to delete version:{' '}
           {
             <code>
-              {schema.version} from {decodeURIComponent(this.state.selectedSchema)}
+              {schema.version} from {this.state.selectedSchema}
             </code>
           }{' '}
           ?

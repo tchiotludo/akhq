@@ -41,7 +41,7 @@ public class AclsController extends AbstractController {
         String principal,
         Optional<ResourceType> resourceType
     ) throws ExecutionException, InterruptedException {
-        checkIfClusterAllowed(cluster);
+        checkIfClusterAndResourceAllowed(cluster, AccessControl.decodePrincipal(principal));
 
         return aclRepository.findByPrincipal(cluster, principal, resourceType);
     }

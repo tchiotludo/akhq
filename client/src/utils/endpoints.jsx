@@ -235,12 +235,15 @@ export const uriSchemaId = (clusterId, id, topic) => {
   return `${apiUrl}/${clusterId}/schema/id/${id}?topic=${topic}`;
 };
 
+// Encoded twice, as the backend doesn't support an encoded "/" in the path
+const encodeSubject = subject => encodeURIComponent(encodeURIComponent(subject));
+
 export const uriSchemaVersions = (clusterId, subject) => {
-  return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}/version`;
+  return `${apiUrl}/${clusterId}/schema/${encodeSubject(subject)}/version`;
 };
 
 export const uriDeleteSchema = (clusterId, subject) => {
-  return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}`;
+  return `${apiUrl}/${clusterId}/schema/${encodeSubject(subject)}`;
 };
 
 export const uriPreferredSchemaForTopic = (clusterId, topicId) => {
@@ -248,15 +251,15 @@ export const uriPreferredSchemaForTopic = (clusterId, topicId) => {
 };
 
 export const uriDeleteSchemaVersion = (clusterId, subject, version) => {
-  return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}/version/${version}`;
+  return `${apiUrl}/${clusterId}/schema/${encodeSubject(subject)}/version/${version}`;
 };
 
 export const uriLatestSchemaVersion = (clusterId, subject) => {
-  return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}`;
+  return `${apiUrl}/${clusterId}/schema/${encodeSubject(subject)}`;
 };
 
 export const uriUpdateSchema = (clusterId, subject) => {
-  return `${apiUrl}/${clusterId}/schema/${encodeURIComponent(subject)}`;
+  return `${apiUrl}/${clusterId}/schema/${encodeSubject(subject)}`;
 };
 
 export const uriSchemaCreate = clusterId => {

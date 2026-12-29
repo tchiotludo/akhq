@@ -180,7 +180,7 @@ public class AkhqConsumerGroupTools extends AbstractMcpTool {
             }
 
             Rules:
-            - `cluster` and `topic` are required. Only consumer groups the caller is allowed to see are returned.
+            - `cluster` and `topic` are required, and the caller must be allowed to read the topic. Only consumer groups the caller is allowed to see are returned.
             - `onlyActive` restricts to groups with an active member; it is much faster on clusters with many groups, because the default also scans empty groups.
             - `maxResults` defaults to 50 and is capped at 200. Groups are sorted by id.
             - Use `akhq.get_consumer_group_lag` for the lag detail of a group.
@@ -192,8 +192,10 @@ public class AkhqConsumerGroupTools extends AbstractMcpTool {
             if (arguments.topic() == null || arguments.topic().isBlank()) {
                 throw new IllegalArgumentException("`arguments.topic` is required");
             }
+            String topic = arguments.topic().trim();
+            checkIfClusterAndResourceAllowed(scope.cluster(), topic, Role.Resource.TOPIC, Role.Action.READ);
             return toolResult(service.getTopicConsumerGroups(
-                scope.cluster(), scope.resourceFilters(), arguments.topic().trim(), arguments.onlyActive(), arguments.maxResults()
+                scope.cluster(), scope.resourceFilters(), topic, arguments.onlyActive(), arguments.maxResults()
             ));
         } catch (IllegalArgumentException | AuthorizationException e) {
             return toolError(e);

@@ -114,6 +114,12 @@ akhq:
       schema-delete:
         - resources: [ "SCHEMA" ]
           actions: [ "DELETE_VERSION" ]
+      schema-admin:
+        - resources: [ "SCHEMA" ]
+          actions: [ "READ", "CREATE", "UPDATE", "DELETE", "DELETE_VERSION" ]
+      ksqldb-admin:
+        - resources: [ "KSQLDB" ]
+          actions: [ "READ", "EXECUTE" ]
       acl-read:
         - resources: [ "ACL" ]
           actions: [ "READ"]
@@ -149,6 +155,16 @@ akhq:
         - role: consumer-group-read
         - role: consumer-group-update-offset
         - role: consumer-group-delete-offset
+      pattern-restricted:
+        - role: schema-admin
+          patterns: [ "^(?!secret-).*$" ]
+        - role: acl-read
+          patterns: [ "user:toto" ]
+        - role: ksqldb-admin
+          patterns: [ "other-ksqldb" ]
+        - role: consumer-group-read
+        - role: topic-read
+          patterns: [ "random" ]
       no-filter:
         - role: topic-read
           patterns: [ "public.*" ]
@@ -172,6 +188,10 @@ akhq:
         password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
         groups:
           - group-reader
+      - username: pattern-user
+        password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
+        groups:
+          - pattern-restricted
       - username: copy-user
         password: d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
         groups:
