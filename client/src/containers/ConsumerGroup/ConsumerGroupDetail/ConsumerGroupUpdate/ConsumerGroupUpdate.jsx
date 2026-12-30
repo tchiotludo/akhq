@@ -104,14 +104,18 @@ class ConsumerGroupUpdate extends Form {
   };
 
   handleOffsetsByTimestamp = offsets => {
-    let { formData } = this.state;
-    let topic = '';
-    let partition = '';
-    offsets.forEach(offset => {
-      topic = offset.topic;
-      partition = offset.partition;
-      formData[`${topic}-${partition}`] = offset.offset;
+    const { lastOffsets } = this.state;
+    const formData = {};
+
+    // Partitions without a record after the timestamp are not in the response: they go to their end
+    Object.keys(lastOffsets).forEach(name => {
+      formData[name] = String(lastOffsets[name]);
     });
+    offsets.forEach(offset => {
+      formData[`${offset.topic}-${offset.partition}`] = String(offset.offset);
+    });
+
+    this.setState({ formData });
   };
 
   resetToFirstOffsets = () => {
