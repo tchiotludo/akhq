@@ -126,6 +126,37 @@ describe('TopicData pagination cursor', () => {
   });
 });
 
+describe('TopicData offsets filter', () => {
+  const openPanel = async after => {
+    const topicData = createTopicData(after ? `?after=${after}` : '');
+    topicData._loadFromCurrentLocation = vi.fn();
+    await topicData._syncStateFromLocationAndLoad();
+    topicData.state.partitionCount = 3;
+    topicData._renderOffsetsOptions();
+    return topicData;
+  };
+
+  it('applies an offset to the partition it was typed for', async () => {
+    const topicData = await openPanel();
+    topicData.state.offsets.partition2 = '20';
+    topicData._applyOffsets();
+    expect(topicData.state.offsetsSearch).toBe('2-20');
+  });
+
+  it('keeps the partition when an offset from the url is changed', async () => {
+    const topicData = await openPanel('2-20');
+    topicData.state.offsets.partition2 = '30';
+    topicData._applyOffsets();
+    expect(topicData.state.offsetsSearch).toBe('2-30');
+  });
+
+  it('keeps the partitions of a cursor that skips one', async () => {
+    const topicData = await openPanel('0-38_2-16');
+    topicData._applyOffsets();
+    expect(topicData.state.offsetsSearch).toBe('0-38_2-16');
+  });
+});
+
 describe('TopicData forward-only sort', () => {
   it('forces Oldest when a search or a timestamp is applied', () => {
     const searched = createTopicData('?sort=Newest');
