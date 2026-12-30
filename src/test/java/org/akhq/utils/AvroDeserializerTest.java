@@ -107,6 +107,29 @@ class AvroDeserializerTest {
         assertThat(result.get(fieldName), is(converted));
     }
 
+    static Stream<Arguments> rawLogicalTypeSource() {
+        long nanos = 1766448000123456789L;
+        Schema fixedUuid = new Schema.Parser().parse("{\"type\": \"fixed\", \"name\": \"uuidField\", \"size\": 16, \"logicalType\": \"uuid\"}");
+        byte[] uuidBytes = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+
+        return Stream.of(
+            Arguments.of(nanos, "{\"type\": \"long\", \"logicalType\": \"timestamp-nanos\"}", Instant.parse("2025-12-23T00:00:00.123456789Z")),
+            Arguments.of(nanos, "[\"null\", {\"type\": \"long\", \"logicalType\": \"timestamp-nanos\"}]", Instant.parse("2025-12-23T00:00:00.123456789Z")),
+            Arguments.of(nanos, "{\"type\": \"long\", \"logicalType\": \"local-timestamp-nanos\"}", LocalDateTime.parse("2025-12-23T00:00:00.123456789")),
+            Arguments.of(new GenericData.Fixed(fixedUuid, uuidBytes), fixedUuid.toString(), UUID.fromString("00010203-0405-0607-0809-0a0b0c0d0e0f"))
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("rawLogicalTypeSource")
+    void testRawLogicalType(Object raw, String type, Object expected) {
+        Schema schema = fieldsToSchema("{\"name\": \"test\", \"type\": " + type + "}");
+        GenericRecord record = new GenericData.Record(schema);
+        record.put("test", raw);
+
+        assertThat(AvroDeserializer.recordDeserializer(record).get("test"), is(expected));
+    }
+
     @Test
     void testNestedRecord() {
         String type = "{\"name\":\"test\", \"type\": \"record\", \"fields\": [{\"name\": \"foo\", \"type\": {\"name\":\"foo\", \"type\":\"record\", \"fields\": [{\"name\": \"bar\", \"type\": \"int\"}]}}]}";
