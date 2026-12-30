@@ -13,3 +13,17 @@ describe('TopicGroups theme styles', () => {
     expect(lagBadge.props.className).toContain('badge-theme-secondary');
   });
 });
+
+describe('TopicGroups lag', () => {
+  it('counts every partition when the group has not committed some of them', () => {
+    const topics = new TopicGroups({}).groupTopics([
+      { topic: 'orders', partition: 0, offsetLag: 90 },
+      { topic: 'orders', partition: 1 },
+      { topic: 'orders', partition: 2, offsetLag: 30 },
+      { topic: 'clicks', partition: 0, offsetLag: 5 },
+      { topic: 'clicks', partition: 1 }
+    ]);
+
+    expect(topics).toEqual({ orders: 120, clicks: 5 });
+  });
+});

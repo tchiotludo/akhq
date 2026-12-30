@@ -82,8 +82,8 @@ export class TopicGroups extends Root {
   groupTopics(topics) {
     if (!topics) return {};
     return topics.reduce(function (a, e) {
-      let key = e.topic;
-      a[key] ? (a[key] = a[key] + e.offsetLag) : (a[key] = e.offsetLag || 0);
+      // The lag is unknown when the group has never committed the partition
+      a[e.topic] = (a[e.topic] || 0) + (e.offsetLag || 0);
       return a;
     }, {});
   }
