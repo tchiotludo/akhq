@@ -543,7 +543,8 @@ class Table extends Component {
         index = rowId(item);
       }
 
-      if (!item.id) {
+      // 0 is a valid id, for example of a partition or a node
+      if (!item.id && item.id !== 0) {
         item.id = index;
       }
       const perItemRows = this.renderRow(item, index);
