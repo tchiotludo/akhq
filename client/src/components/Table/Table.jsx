@@ -17,13 +17,38 @@ import {
   faTrash
 } from '@fortawesome/free-solid-svg-icons';
 import { Link } from 'react-router-dom';
+import { updateStickyHeaderOffset, updateStickyTableHeight } from './stickyHeader';
 
 class Table extends Component {
+  containerRef = React.createRef();
+
   state = {
     extraExpanded: [],
     expanded: [],
     sortingColumn: '',
     reverse: false
+  };
+
+  componentDidMount() {
+    this.updateStickyHeader();
+    window.addEventListener('resize', this.updateStickyHeader);
+  }
+
+  componentDidUpdate(prevProps) {
+    const previousRows = prevProps.data ? prevProps.data.length : 0;
+    const rows = this.props.data ? this.props.data.length : 0;
+    if (previousRows !== rows || prevProps.loading !== this.props.loading) {
+      this.updateStickyHeader();
+    }
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('resize', this.updateStickyHeader);
+  }
+
+  updateStickyHeader = () => {
+    updateStickyTableHeight(this.containerRef.current);
+    updateStickyHeaderOffset(this.containerRef.current);
   };
 
   handleExpand = el => {
@@ -551,16 +576,18 @@ class Table extends Component {
     });
 
     return (
-      <BootstrapTable bordered hover responsive striped={!noStripes} className={'m-0'}>
-        {this.renderHeader()}
-        <tbody>
-          {loading
-            ? this.renderLoading()
-            : data && data.length > 0
-              ? allItemRows
-              : this.renderNoContent()}
-        </tbody>
-      </BootstrapTable>
+      <div className="table-responsive khq-table-sticky" ref={this.containerRef}>
+        <BootstrapTable bordered hover striped={!noStripes} className={'m-0'}>
+          {this.renderHeader()}
+          <tbody>
+            {loading
+              ? this.renderLoading()
+              : data && data.length > 0
+                ? allItemRows
+                : this.renderNoContent()}
+          </tbody>
+        </BootstrapTable>
+      </div>
     );
   }
 }
