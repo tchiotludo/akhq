@@ -4,6 +4,7 @@ import org.akhq.AbstractTest;
 import org.akhq.KafkaTestCluster;
 import org.akhq.models.AccessControl;
 import org.apache.kafka.common.acl.AclPermissionType;
+import org.apache.kafka.common.resource.PatternType;
 import org.apache.kafka.common.resource.ResourceType;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +95,28 @@ class AccessControlRepositoryTest extends AbstractTest {
     void findByResourceTypeTopic() throws ExecutionException, InterruptedException {
         List<AccessControl> searchResult = aclRepository.findByResourceType(KafkaTestCluster.CLUSTER_ID, ResourceType.TOPIC, "testAclTopic");
         assertEquals(2, searchResult.size());
+        assertEquals(3, searchResult.stream().mapToLong(r -> r.getAcls().size()).sum());
+        // the ACL on the prefix "testAcl" applies to the topic too
+        assertEquals(1, searchResult
+            .stream()
+            .flatMap(r -> r.getAcls().stream())
+            .filter(acl -> acl.getResource().getPatternType() == PatternType.PREFIXED)
+            .count()
+        );
+    }
+
+    @Test
+    void findByResourceTypeTopicWithOnlyPrefixedAcl() throws ExecutionException, InterruptedException {
+        List<AccessControl> searchResult = aclRepository.findByResourceType(KafkaTestCluster.CLUSTER_ID, ResourceType.TOPIC, "testAclOther");
+        assertEquals(1, searchResult.size());
+        assertEquals("user:toto", searchResult.get(0).getPrincipal());
+        assertEquals(1, searchResult.get(0).getAcls().size());
+        assertEquals("testAcl", searchResult.get(0).getAcls().get(0).getResource().getName());
+    }
+
+    @Test
+    void findByResourceTypeTopicIgnoresOtherPrefix() throws ExecutionException, InterruptedException {
+        List<AccessControl> searchResult = aclRepository.findByResourceType(KafkaTestCluster.CLUSTER_ID, ResourceType.TOPIC, "anotherAclTestTopic");
         assertEquals(2, searchResult.stream().mapToLong(r -> r.getAcls().size()).sum());
     }
 
