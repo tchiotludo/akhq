@@ -1,4 +1,4 @@
-@use "sass:color";
+@use 'sass:color';
 
 div.khq-search-sse {
   .progress-container {
@@ -80,7 +80,7 @@ table {
 
     td a,
     td a:hover {
-      color: $body-color;
+      color: var(--bs-body-color);
     }
   }
 }
@@ -92,5 +92,25 @@ table {
 
   to {
     opacity: 1;
+  }
+}
+
+// The list wrapper is the scroll box of the table (see components/Table/stickyHeader.js):
+// its header cells stick to its top, so they stay visible while the rows scroll.
+.khq-table-sticky {
+  overflow: auto;
+
+  > .table > thead > tr > th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--bs-table-bg, var(--bs-body-bg));
+    box-shadow: inset 0 calc(var(--bs-border-width, 1px) * -1) 0
+      var(--bs-table-border-color, var(--bs-border-color));
+  }
+
+  // Grouped headers: the column names stay pinned under the group names.
+  > .table > thead + thead > tr > th {
+    top: var(--khq-first-header-height, 0px);
   }
 }
