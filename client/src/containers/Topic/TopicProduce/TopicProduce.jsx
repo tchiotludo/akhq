@@ -9,7 +9,7 @@ import {
   uriTopics,
   uriTopicsPartitions,
   uriTopicsProduce,
-  uriAllSchema,
+  uriSchemasForTopic,
   uriTopicsName
 } from '../../../utils/endpoints';
 import DatePicker from '../../../components/DatePicker';
@@ -85,7 +85,7 @@ class TopicProduce extends Form {
     });
 
     if (roles.SCHEMA && roles.SCHEMA.includes('READ')) {
-      await this.getPreferredSchemaForTopic();
+      await this.getSchemasForTopic();
     }
 
     const topicEventData = popProduceToTopicValues();
@@ -110,18 +110,17 @@ class TopicProduce extends Form {
       });
   }
 
-  async getPreferredSchemaForTopic() {
+  async getSchemasForTopic() {
     const { clusterId, topicId } = this.props.params;
-    let schema = await this.getApi(uriAllSchema(clusterId));
-    let keySchema = [];
-    let valueSchema = [];
-    schema.data.filter(s => !s.includes('-value')).map(s => keySchema.push(s));
-    schema.data.filter(s => !s.includes('-key')).map(s => valueSchema.push(s));
+    const schema = await this.getApi(uriSchemasForTopic(clusterId, topicId));
+    const keySchema = (schema.data.key || []).map(item => item.subject);
+    const valueSchema = (schema.data.value || []).map(item => item.subject);
     this.setState({
       keySchema: keySchema,
       valueSchema: valueSchema,
       selectedKeySchema: keySchema.find(s => s === topicId + '-key'),
-      selectedValueSchema: valueSchema.find(s => s === topicId + '-value')
+      selectedValueSchema:
+        valueSchema.find(s => s === topicId) || valueSchema.find(s => s === topicId + '-value')
     });
   }
 
@@ -406,7 +405,7 @@ class TopicProduce extends Form {
                           if (selectedValue !== key) {
                             this.setState({ topicId: key });
                             if (roles.SCHEMA && roles.SCHEMA.includes('READ')) {
-                              this.getPreferredSchemaForTopic();
+                              this.getSchemasForTopic();
                             }
                           }
                         }

@@ -22,6 +22,7 @@ import org.akhq.models.Topic;
 import org.akhq.models.Schema;
 import org.akhq.models.audit.RecordAuditEvent;
 import org.akhq.modules.AuditModule;
+import org.akhq.modules.AzureEventHubOffsetClient;
 import org.akhq.modules.KafkaModule;
 import org.akhq.modules.schemaregistry.SchemaSerializer;
 import org.akhq.modules.schemaregistry.RecordWithSchemaSerializerFactory;
@@ -59,6 +60,9 @@ import jakarta.inject.Singleton;
 public class RecordRepository extends AbstractRepository {
     @Inject
     private KafkaModule kafkaModule;
+
+    @Inject
+    private AzureEventHubOffsetClient azureEventHubOffsetClient;
 
     @Inject
     private AuditModule auditModule;
@@ -124,7 +128,9 @@ public class RecordRepository extends AbstractRepository {
         }};
 
         try (KafkaConsumer<byte[], byte[]> consumer = this.kafkaModule.getConsumer(options.clusterId, properties)) {
-            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planOldest(topic, options, consumer);
+            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planOldest(
+                topic, options, consumer, azureOffsetClient(options.clusterId)
+            );
             if (plan.isEmpty()) {
                 return new ArrayList<>();
             }
@@ -151,7 +157,9 @@ public class RecordRepository extends AbstractRepository {
         }};
 
         try (KafkaConsumer<byte[], byte[]> consumer = this.kafkaModule.getConsumer(options.clusterId, properties)) {
-            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planNewest(topic, options, consumer);
+            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planNewest(
+                topic, options, consumer, azureOffsetClient(options.clusterId)
+            );
             Map<TopicPartition, Integer> collected = new HashMap<>();
             List<Record> candidates = new ArrayList<>();
             // Exclusive end of the next window to read, per partition.
@@ -249,7 +257,9 @@ public class RecordRepository extends AbstractRepository {
 
         return Flux.generate(() -> {
             KafkaConsumer<byte[], byte[]> consumer = this.kafkaModule.getConsumer(options.clusterId);
-            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planOldest(topic, options, consumer);
+            TopicSearchPlanner.PartitionRangePlan plan = topicSearchPlanner.planOldest(
+                topic, options, consumer, azureOffsetClient(options.clusterId)
+            );
             if (plan.isEmpty()) {
                 return new SearchState(consumer, null, null);
             }
@@ -436,8 +446,25 @@ public class RecordRepository extends AbstractRepository {
         Map<String, ConsumerRecord<byte[], byte[]>> latest = new HashMap<>();
 
         try (KafkaConsumer<byte[], byte[]> consumer = kafkaModule.getConsumer(clusterId)) {
-            Map<TopicPartition, Long> beginOffsets = consumer.beginningOffsets(topicPartitions);
-            Map<TopicPartition, Long> endOffsets = consumer.endOffsets(topicPartitions);
+            Map<TopicPartition, Long> beginOffsets;
+            Map<TopicPartition, Long> endOffsets;
+            if (kafkaModule.isAzureEventHub(clusterId)) {
+                beginOffsets = topics.values().stream()
+                    .flatMap(topic -> topic.getPartitions().stream())
+                    .collect(Collectors.toMap(
+                        partition -> new TopicPartition(partition.getTopic(), partition.getId()),
+                        Partition::getFirstOffset
+                    ));
+                endOffsets = topics.values().stream()
+                    .flatMap(topic -> topic.getPartitions().stream())
+                    .collect(Collectors.toMap(
+                        partition -> new TopicPartition(partition.getTopic(), partition.getId()),
+                        Partition::getLastOffset
+                    ));
+            } else {
+                beginOffsets = consumer.beginningOffsets(topicPartitions);
+                endOffsets = consumer.endOffsets(topicPartitions);
+            }
 
             // Window begin of each non-empty partition; windows end at the partition end offset.
             Map<TopicPartition, Long> windowBegins = new HashMap<>();
@@ -627,18 +654,26 @@ public class RecordRepository extends AbstractRepository {
     ) throws ExecutionException, InterruptedException, RestClientException, IOException {
         byte[] keyAsBytes = null;
         byte[] valueAsBytes;
+        SchemaRegistryType schemaRegistryType = schemaRegistryRepository.getSchemaRegistryType(clusterId);
+        if (schemaRegistryType == SchemaRegistryType.AZURE
+            && keySchema.filter(schemaName -> StringUtils.isNotEmpty(schemaName)).isPresent()) {
+            throw new IllegalArgumentException("Azure Event Hub does not support key schema");
+        }
+        List<KeyValue<String, String>> produceHeaders = headers == null
+            ? new ArrayList<>()
+            : new ArrayList<>(headers);
 
         if (key.isPresent()) {
             if (keySchema.isPresent() && StringUtils.isNotEmpty(keySchema.get())) {
                 Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, keySchema.get());
-                SchemaSerializer keySerializer = serializerFactory.createSerializer(clusterId, schema.getId());
+                SchemaSerializer keySerializer = serializerFactory.createSerializer(clusterId, schema);
                 keyAsBytes = keySerializer.serialize(key.get());
             } else {
                 keyAsBytes = key.filter(Predicate.not(String::isEmpty)).map(String::getBytes).orElse(null);
             }
-        } else {
+        } else if (schemaRegistryType != SchemaRegistryType.AZURE) {
             try {
-                if (Topic.isCompacted(configRepository.findByTopic(clusterId, value.isEmpty() ? null : value.get()))) {
+                if (Topic.isCompacted(configRepository.findByTopic(clusterId, topic))) {
                     throw new IllegalArgumentException("Key missing for produce onto compacted topic");
                 }
             } catch (ExecutionException ex) {
@@ -646,15 +681,30 @@ public class RecordRepository extends AbstractRepository {
             }
         }
 
-        if (value.isPresent() && valueSchema.isPresent() && StringUtils.isNotEmpty(valueSchema.get())) {
-            Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, valueSchema.get());
-            SchemaSerializer valueSerializer = serializerFactory.createSerializer(clusterId, schema.getId());
+        if (schemaRegistryType == SchemaRegistryType.AZURE
+            && value.isPresent()
+            && valueSchema.filter(StringUtils::isNotEmpty).isEmpty()) {
+            throw new IllegalArgumentException("Azure Event Hub Avro publication requires a value schema subject");
+        }
+
+        Optional<String> effectiveValueSchema = valueSchema.filter(StringUtils::isNotEmpty);
+
+        if (value.isPresent() && effectiveValueSchema.isPresent()) {
+            Schema schema = schemaRegistryRepository.getLatestVersion(clusterId, effectiveValueSchema.get());
+            SchemaSerializer valueSerializer = serializerFactory.createSerializer(clusterId, schema);
             valueAsBytes = valueSerializer.serialize(value.get());
+            if (schemaRegistryType == SchemaRegistryType.AZURE) {
+                if (StringUtils.isEmpty(schema.getAzureSchemaId())) {
+                    throw new IllegalStateException("Azure schema '" + schema.getSubject() + "' has no schema id");
+                }
+                produceHeaders.removeIf(header -> "content-type".equalsIgnoreCase(header.getKey()));
+                produceHeaders.add(new KeyValue<>("content-type", "avro/binary+" + schema.getAzureSchemaId()));
+            }
         } else {
             valueAsBytes = value.filter(Predicate.not(String::isEmpty)).map(String::getBytes).orElse(null);
         }
 
-        return produce(clusterId, topic, valueAsBytes, headers, keyAsBytes, partition, timestamp);
+        return produce(clusterId, topic, valueAsBytes, produceHeaders, keyAsBytes, partition, timestamp);
     }
 
     public RecordMetadata delete(String clusterId, String topic, Integer partition, byte[] key) throws ExecutionException, InterruptedException {
@@ -741,7 +791,9 @@ public class RecordRepository extends AbstractRepository {
         }};
 
         try (KafkaConsumer<byte[], byte[]> consumer = this.kafkaModule.getConsumer(options.clusterId, properties)) {
-            Map<TopicPartition, Long> partitions = topicSearchPlanner.planOldest(fromTopic, options, consumer)
+            Map<TopicPartition, Long> partitions = topicSearchPlanner.planOldest(
+                fromTopic, options, consumer, azureOffsetClient(options.clusterId)
+            )
                 .ranges()
                 .entrySet()
                 .stream()
@@ -805,6 +857,17 @@ public class RecordRepository extends AbstractRepository {
 
     public List<TimeOffset> getOffsetForTime(String clusterId, List<org.akhq.models.TopicPartition> partitions, Long timestamp) throws ExecutionException, InterruptedException {
         return Debug.call(() -> {
+            if (kafkaModule.isAzureEventHub(clusterId)) {
+                List<TopicPartition> topicPartitions = partitions.stream()
+                    .map(partition -> new TopicPartition(partition.getTopic(), partition.getPartition()))
+                    .toList();
+                return azureEventHubOffsetClient.getOffsetsAtOrAfterTimestamp(clusterId, topicPartitions, timestamp)
+                    .entrySet()
+                    .stream()
+                    .map(entry -> new TimeOffset(entry.getKey().topic(), entry.getKey().partition(), entry.getValue()))
+                    .collect(Collectors.toList());
+            }
+
             Map<TopicPartition, Long> map = new HashMap<>();
 
             try (KafkaConsumer<byte[], byte[]> consumer = this.kafkaModule.getConsumer(clusterId)) {
@@ -826,6 +889,10 @@ public class RecordRepository extends AbstractRepository {
                     .collect(Collectors.toList());
             }
         }, "Offsets for " + partitions + " Timestamp " + timestamp, null);
+    }
+
+    private AzureEventHubOffsetClient azureOffsetClient(String clusterId) {
+        return kafkaModule.isAzureEventHub(clusterId) ? azureEventHubOffsetClient : null;
     }
 
     /**
