@@ -45,7 +45,8 @@ public class AccessControlListRepository extends AbstractRepository {
     }
 
     private static AclBindingFilter filterForResource(ResourceType resourceType, String resourceName) {
-        ResourcePatternFilter resourcePatternFilter = new ResourcePatternFilter(resourceType, resourceName, PatternType.ANY);
+        // MATCH also returns the PREFIXED and wildcard patterns that apply to the resource, ANY only compares the names
+        ResourcePatternFilter resourcePatternFilter = new ResourcePatternFilter(resourceType, resourceName, PatternType.MATCH);
 
         return new AclBindingFilter(resourcePatternFilter, AccessControlEntryFilter.ANY);
     }
