@@ -33,7 +33,6 @@ import org.akhq.search.SearchExpression;
 import org.akhq.search.SearchExpressionValidator;
 import org.akhq.security.annotation.AKHQSecured;
 import org.akhq.utils.Pagination;
-import org.akhq.utils.ResultNextList;
 import org.akhq.utils.ResultPagedList;
 import org.akhq.utils.TopicDataResultNextList;
 import tools.jackson.core.JacksonException;
@@ -210,7 +209,7 @@ public class TopicController extends AbstractController {
     @AKHQSecured(resource = Role.Resource.TOPIC_DATA, action = Role.Action.READ)
     @Get("api/{cluster}/topic/{topicName}/data")
     @Operation(tags = {"topic data"}, summary = "Read datas from a topic")
-    public ResultNextList<Record> data(
+    public TopicDataResultNextList<Record> data(
         HttpRequest<?> request,
         String cluster,
         String topicName,
@@ -658,7 +657,7 @@ public class TopicController extends AbstractController {
     @AKHQSecured(resource = Role.Resource.TOPIC_DATA, action = Role.Action.READ)
     @Get("api/{cluster}/topic/{topicName}/data/record/{partition}/{offset}")
     @Operation(tags = {"topic data"}, summary = "Get a single record by partition and offset")
-    public ResultNextList<Record> record(
+    public TopicDataResultNextList<Record> record(
             HttpRequest<?> request,
             String cluster,
             String topicName,
