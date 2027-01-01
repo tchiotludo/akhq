@@ -303,7 +303,10 @@ public class TopicController extends AbstractController {
     public List<Config> config(String cluster, String topicName) throws ExecutionException, InterruptedException {
         checkIfClusterAndResourceAllowed(cluster, topicName);
 
-        return this.configRepository.findByTopic(cluster, topicName);
+        List<Config> configs = this.configRepository.findByTopic(cluster, topicName);
+
+        // No configs when Kafka doesn't allow AKHQ to describe them
+        return configs == null ? List.of() : configs;
     }
 
     @AKHQSecured(resource = Role.Resource.TOPIC, action = Role.Action.READ)
