@@ -7,6 +7,7 @@ import AceEditor from '../../../../components/AceEditor/AceEditor';
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import Root from '../../../../components/Root';
+import { withRouter } from '../../../../utils/withRouter';
 
 class SchemaVersions extends Root {
   state = {
@@ -209,4 +210,4 @@ class SchemaVersions extends Root {
     );
   }
 }
-export default SchemaVersions;
+export default withRouter(SchemaVersions);
